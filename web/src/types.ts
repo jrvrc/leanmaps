@@ -1,4 +1,4 @@
-// TypeScript mirror of schema/graph.schema.json (schemaVersion 1.1.0).
+// TypeScript mirror of schema/graph.schema.json (schemaVersion 1.2.0).
 
 export type NodeRole =
   | "theorem"
@@ -41,6 +41,20 @@ export interface ProminenceBreakdown {
   compressionRatio: number;
 }
 
+export interface TheoremSignatureParts {
+  binders: string[];
+  hypotheses: string[];
+  conclusion: string;
+}
+
+export interface DefinitionSignatureParts {
+  params: string[];
+  returnType: string;
+  bodyPreview?: string;
+}
+
+export type SignatureParts = TheoremSignatureParts | DefinitionSignatureParts;
+
 export interface GraphNode {
   id: string;
   name: string;
@@ -49,6 +63,8 @@ export interface GraphNode {
   module: string;
   isProjectLocal: boolean;
   source: SourceSpan | null;
+  sourceSnippet?: string;
+  signatureParts?: SignatureParts;
   statement: string;
   axioms: string[];
   nonStandardAxioms: string[];
@@ -103,7 +119,7 @@ export interface GraphMeta {
 }
 
 export interface Graph {
-  schemaVersion: "1.1.0";
+  schemaVersion: "1.2.0";
   generator: "leanmaps-extractor";
   target: string;
   nodes: GraphNode[];

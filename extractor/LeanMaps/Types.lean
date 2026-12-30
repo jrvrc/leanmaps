@@ -31,6 +31,23 @@ def ProminenceBreakdown.empty : ProminenceBreakdown := {
   compressionRatio := 0
 }
 
+structure TheoremSignatureParts where
+  binders    : Array String
+  hypotheses : Array String
+  conclusion : String
+  deriving Repr, Inhabited, BEq
+
+structure DefinitionSignatureParts where
+  params      : Array String
+  returnType  : String
+  bodyPreview : Option String
+  deriving Repr, Inhabited, BEq
+
+inductive SignatureParts where
+  | theoremParts (parts : TheoremSignatureParts)
+  | definitionParts (parts : DefinitionSignatureParts)
+  deriving Repr, Inhabited, BEq
+
 structure Node where
   id               : String
   name             : String
@@ -39,6 +56,8 @@ structure Node where
   module           : String
   isProjectLocal   : Bool
   source?          : Option SourceSpan
+  sourceSnippet?   : Option String
+  signatureParts?  : Option SignatureParts
   statement        : String
   axioms           : Array String
   nonStandardAxioms : Array String
@@ -103,7 +122,7 @@ structure Graph where
   metaInfo      : GraphMeta
   deriving Repr, Inhabited
 
-def graphSchemaVersion : String := "1.1.0"
+def graphSchemaVersion : String := "1.2.0"
 
 def graphGenerator : String := "leanmaps-extractor"
 

@@ -187,12 +187,58 @@ function validateProminenceBreakdown(value: unknown, path: string, errors: strin
   checkInteger(value.compressionRatio, `${path}/compressionRatio`, errors, { min: 0, max: 1000 });
 }
 
+function validateSignatureParts(value: unknown, path: string, errors: string[]): void {
+  if (!isObject(value)) {
+    addError(errors, path, "must be an object");
+    return;
+  }
+  const theoremKeys = ["binders", "hypotheses", "conclusion"];
+  const definitionKeys = ["params", "returnType", "bodyPreview"];
+  const hasTheoremShape = "binders" in value || "hypotheses" in value || "conclusion" in value;
+  const hasDefinitionShape = "params" in value || "returnType" in value || "bodyPreview" in value;
+  if (hasTheoremShape && hasDefinitionShape) {
+    addError(
+      errors,
+      path,
+      "must match either theorem signature parts or definition signature parts, not both",
+    );
+    return;
+  }
+  if (hasTheoremShape) {
+    checkKeys(
+      value,
+      theoremKeys,
+      ["binders", "hypotheses", "conclusion"],
+      path,
+      errors,
+    );
+    checkStringArray(value.binders, `${path}/binders`, errors, { minLength: 1 });
+    checkStringArray(value.hypotheses, `${path}/hypotheses`, errors, { minLength: 1 });
+    checkString(value.conclusion, `${path}/conclusion`, errors, { minLength: 1 });
+    return;
+  }
+  if (hasDefinitionShape) {
+    checkKeys(value, definitionKeys, ["params", "returnType"], path, errors);
+    checkStringArray(value.params, `${path}/params`, errors, { minLength: 1 });
+    checkString(value.returnType, `${path}/returnType`, errors, { minLength: 1 });
+    if ("bodyPreview" in value) {
+      checkString(value.bodyPreview, `${path}/bodyPreview`, errors, { minLength: 1 });
+    }
+    return;
+  }
+  addError(
+    errors,
+    path,
+    "must include theorem (binders/hypotheses/conclusion) or definition (params/returnType) fields",
+  );
+}
+
 function validateNode(value: unknown, path: string, errors: string[]): void {
   if (!isObject(value)) {
     addError(errors, path, "must be an object");
     return;
   }
-  const keys = [
+  const requiredKeys = [
     "id",
     "name",
     "role",
@@ -210,7 +256,8 @@ function validateNode(value: unknown, path: string, errors: string[]): void {
     "prominenceBreakdown",
     "isLandmark",
   ] as const;
-  checkKeys(value, keys, keys, path, errors);
+  const keys = [...requiredKeys, "sourceSnippet", "signatureParts"] as const;
+  checkKeys(value, keys, requiredKeys, path, errors);
   checkString(value.id, `${path}/id`, errors, { minLength: 1 });
   checkString(value.name, `${path}/name`, errors, { minLength: 1 });
   if (typeof value.role !== "string" || !ROLES.has(value.role)) {
@@ -225,6 +272,12 @@ function validateNode(value: unknown, path: string, errors: string[]): void {
   checkString(value.module, `${path}/module`, errors);
   checkBoolean(value.isProjectLocal, `${path}/isProjectLocal`, errors);
   validateSource(value.source, `${path}/source`, errors);
+  if ("sourceSnippet" in value) {
+    checkString(value.sourceSnippet, `${path}/sourceSnippet`, errors, { minLength: 1 });
+  }
+  if ("signatureParts" in value) {
+    validateSignatureParts(value.signatureParts, `${path}/signatureParts`, errors);
+  }
   checkString(value.statement, `${path}/statement`, errors);
   checkStringArray(value.axioms, `${path}/axioms`, errors, { unique: true });
   checkStringArray(value.nonStandardAxioms, `${path}/nonStandardAxioms`, errors, { unique: true });
@@ -369,8 +422,8 @@ export function validateGraphJson(input: unknown): GraphValidationResult {
     "meta",
   ] as const;
   checkKeys(input, keys, keys, "/", errors);
-  if (input.schemaVersion !== "1.1.0") {
-    addError(errors, "/schemaVersion", "must equal \"1.1.0\"");
+  if (input.schemaVersion !== "1.2.0") {
+    addError(errors, "/schemaVersion", "must equal \"1.2.0\"");
   }
   if (input.generator !== "leanmaps-extractor") {
     addError(errors, "/generator", "must equal \"leanmaps-extractor\"");

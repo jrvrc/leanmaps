@@ -1,5 +1,5 @@
 {"target": "Fixture.sorry_theorem",
- "schemaVersion": "1.1.0",
+ "schemaVersion": "1.2.0",
  "nodes":
  [{"statement": "Bool",
    "source": null,
@@ -74,12 +74,17 @@
    "declarationKind": "definition",
    "axioms": []},
   {"statement": "Nat → Nat",
+   "sourceSnippet": "def quad (n : Nat) : Nat := twice (twice n)",
    "source":
    {"startLine": 14,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 15,
     "endColumn": 43},
+   "signatureParts":
+   {"returnType": "Nat",
+    "params": ["(n : Nat)"],
+    "bodyPreview": "Fixture.twice (Fixture.twice n)"},
    "role": "def",
    "prominenceBreakdown":
    {"subtreeScore": 45,
@@ -103,12 +108,15 @@
    "declarationKind": "definition",
    "axioms": []},
   {"statement": "Nat → Nat",
+   "sourceSnippet": "def shift (n : Nat) : Nat := n + 1",
    "source":
    {"startLine": 17,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 18,
     "endColumn": 34},
+   "signatureParts":
+   {"returnType": "Nat", "params": ["(n : Nat)"], "bodyPreview": "n + 1"},
    "role": "def",
    "prominenceBreakdown":
    {"subtreeScore": 45,
@@ -132,12 +140,17 @@
    "declarationKind": "definition",
    "axioms": []},
   {"statement": "∀ (n : Nat), Fixture.shift n = n + 1",
+   "sourceSnippet": "axiom shift_eq_axiom (n : Nat) : shift n = n + 1",
    "source":
    {"startLine": 98,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 99,
     "endColumn": 48},
+   "signatureParts":
+   {"hypotheses": [],
+    "conclusion": "Fixture.shift n = n + 1",
+    "binders": ["(n : Nat)"]},
    "role": "axiom",
    "prominenceBreakdown":
    {"subtreeScore": 45,
@@ -161,12 +174,18 @@
    "declarationKind": "axiom",
    "axioms": ["Fixture.shift_eq_axiom"]},
   {"statement": "∀ (n : Nat), Fixture.shift n = n + 1",
+   "sourceSnippet":
+   "theorem shift_eq_from_axiom (n : Nat) : shift n = n + 1 :=\n  shift_eq_axiom n",
    "source":
    {"startLine": 101,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 103,
     "endColumn": 18},
+   "signatureParts":
+   {"hypotheses": [],
+    "conclusion": "Fixture.shift n = n + 1",
+    "binders": ["(n : Nat)"]},
    "role": "lemma",
    "prominenceBreakdown":
    {"subtreeScore": 90,
@@ -191,12 +210,19 @@
    "axioms": ["Fixture.shift_eq_axiom"]},
   {"statement":
    "∀ (n : Nat), Fixture.quad (Fixture.shift n) = Fixture.twice (Fixture.twice (n + 1))",
+   "sourceSnippet":
+   "theorem sorry_theorem (n : Nat) :\n    quad (shift n) = twice (twice (n + 1)) := by\n  have hshift : shift n = n + 1 := shift_eq_from_axiom n\n  rw [hshift]\n  sorry",
    "source":
    {"startLine": 105,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 110,
     "endColumn": 7},
+   "signatureParts":
+   {"hypotheses": [],
+    "conclusion":
+    "Fixture.quad (Fixture.shift n) = Fixture.twice (Fixture.twice (n + 1))",
+    "binders": ["(n : Nat)"]},
    "role": "theorem",
    "prominenceBreakdown":
    {"subtreeScore": 1000,
@@ -220,12 +246,15 @@
    "declarationKind": "theorem",
    "axioms": ["Fixture.shift_eq_axiom", "sorryAx"]},
   {"statement": "Nat → Nat",
+   "sourceSnippet": "def twice (n : Nat) : Nat := n + n",
    "source":
    {"startLine": 11,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 12,
     "endColumn": 34},
+   "signatureParts":
+   {"returnType": "Nat", "params": ["(n : Nat)"], "bodyPreview": "n + n"},
    "role": "def",
    "prominenceBreakdown":
    {"subtreeScore": 45,

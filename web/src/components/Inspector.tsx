@@ -4,6 +4,8 @@ import {
   type ProjectedEdge,
   type ProjectedGraph,
 } from "../graph/projection";
+import { summarizeNode } from "../graph/roleSummary";
+import { toSignatureView } from "../graph/signatureFormat";
 import { ROLE_CLASS, ROLE_LABELS } from "../theme";
 import type { Cluster, Graph, GraphNode } from "../types";
 
@@ -52,23 +54,23 @@ function EdgeList({
       {edges.length === 0 ? (
         <div className="empty-note">None in the current projection.</div>
       ) : (
-        <div className="edge-list">
+        <div className="neighbor-chip-row">
           {edges.map((edge) => {
             const otherId = direction === "outgoing" ? edge.to : edge.from;
+            const edgeLabel = direction === "outgoing" ? "depends on" : "used by";
             return (
               <button
                 key={edge.id}
                 type="button"
-                className="edge-list-row"
-                title={`${edge.edgeIds.join("\n")}`}
+                className={`neighbor-chip kind-${edge.kind}`}
+                title={`${edgeLabel} ${labelFor(projected, otherId)} via ${edge.kind} edge${
+                  edge.count > 1 ? ` ×${edge.count}` : ""
+                }\n${edge.edgeIds.join("\n")}`}
                 onClick={() => onNavigate(otherId)}
               >
-                <span className={`edge-kind-tag kind-${edge.kind}`}>{edge.kind}</span>
-                <span className="edge-other-label">{labelFor(projected, otherId)}</span>
+                <span className={`edge-kind-dot kind-${edge.kind}`} aria-hidden="true" />
+                <span className="neighbor-chip-label">{labelFor(projected, otherId)}</span>
                 {edge.count > 1 ? <span className="edge-count-tag">×{edge.count}</span> : null}
-                <span className="edge-jump" aria-hidden="true">
-                  ↗
-                </span>
               </button>
             );
           })}
@@ -143,13 +145,128 @@ function nodeSource(node: GraphNode): string {
   return `${s.file}:${s.startLine}:${s.startColumn}`;
 }
 
+function SignatureSection({
+  node,
+  signature,
+}: {
+  node: GraphNode;
+  signature: ReturnType<typeof toSignatureView>;
+}) {
+  if (!signature) {
+    return (
+      <section className="inspector-section">
+        <h3 className="inspector-heading">Statement</h3>
+        <pre className="statement-block">{node.statement || "(empty statement)"}</pre>
+      </section>
+    );
+  }
+
+  if (signature.kind === "theorem") {
+    return (
+      <section className="inspector-section signature-section">
+        <h3 className="inspector-heading">Signature</h3>
+        <div className="signature-card">
+          <div className="signature-row">
+            <div className="signature-label">Given</div>
+            <div className="signature-body">
+              {signature.binders.length === 0 && signature.hypotheses.length === 0 ? (
+                <span className="empty-inline">no binders or hypotheses</span>
+              ) : (
+                <>
+                  {signature.binders.length > 0 ? (
+                    <div className="signature-group">
+                      <span className="signature-sublabel">Binders</span>
+                      <div className="signature-chip-row">
+                        {signature.binders.map((binder, index) => (
+                          <code key={`binder:${index}:${binder}`} className="signature-chip">
+                            {binder}
+                          </code>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                  {signature.hypotheses.length > 0 ? (
+                    <div className="signature-group">
+                      <span className="signature-sublabel">Hypotheses</span>
+                      <div className="signature-chip-row">
+                        {signature.hypotheses.map((hypothesis, index) => (
+                          <code
+                            key={`hyp:${index}:${hypothesis}`}
+                            className="signature-chip signature-chip-hyp"
+                          >
+                            {hypothesis}
+                          </code>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                </>
+              )}
+            </div>
+          </div>
+          <div className="signature-row">
+            <div className="signature-label">Proves</div>
+            <pre className="signature-conclusion">{signature.proves}</pre>
+          </div>
+        </div>
+        <details className="statement-details">
+          <summary>Raw Lean statement</summary>
+          <pre className="statement-block">{node.statement || "(empty statement)"}</pre>
+        </details>
+      </section>
+    );
+  }
+
+  return (
+    <section className="inspector-section signature-section">
+      <h3 className="inspector-heading">Signature</h3>
+      <div className="signature-card">
+        <div className="signature-row">
+          <div className="signature-label">Params</div>
+          <div className="signature-body">
+            {signature.params.length === 0 ? (
+              <span className="empty-inline">no parameters</span>
+            ) : (
+              <div className="signature-chip-row">
+                {signature.params.map((param, index) => (
+                  <code key={`param:${index}:${param}`} className="signature-chip">
+                    {param}
+                  </code>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="signature-row">
+          <div className="signature-label">Returns</div>
+          <pre className="signature-conclusion">{signature.returnType}</pre>
+        </div>
+        {signature.bodyPreview ? (
+          <div className="signature-row">
+            <div className="signature-label">Body</div>
+            <pre className="signature-conclusion signature-body-preview">
+              {signature.bodyPreview}
+            </pre>
+          </div>
+        ) : null}
+      </div>
+      <details className="statement-details">
+        <summary>Raw Lean statement</summary>
+        <pre className="statement-block">{node.statement || "(empty statement)"}</pre>
+      </details>
+    </section>
+  );
+}
+
 function DeclarationInspector({
+  graph,
   node,
   projected,
   selectedId,
   onNavigate,
   onTraceFrom,
 }: {
+  graph: Graph;
   node: GraphNode;
   projected: ProjectedGraph;
   selectedId: string;
@@ -158,6 +275,19 @@ function DeclarationInspector({
 }) {
   const outgoing = projected.edges.filter((edge) => edge.from === selectedId);
   const incoming = projected.edges.filter((edge) => edge.to === selectedId);
+  const signature = toSignatureView(node.signatureParts);
+  const chapterRoot = graph.clusters.find((cluster) => cluster.rootId === node.id) ?? null;
+  const roleSummary = summarizeNode(
+    node,
+    {
+      incomingCount: incoming.length,
+      outgoingCount: outgoing.length,
+      outgoingNames: outgoing.map((edge) => labelFor(projected, edge.to)),
+    },
+    chapterRoot ? chapterRoot.memberIds.length : null,
+  );
+  const isDefinitionLike =
+    node.role === "def" || node.role === "inductive" || node.role === "instance";
   return (
     <>
       <div className="inspector-header">
@@ -171,6 +301,7 @@ function DeclarationInspector({
         </div>
         <div className="inspector-name">{node.name}</div>
         <div className="inspector-subname">{node.module}</div>
+        <div className="role-summary">{roleSummary}</div>
         {onTraceFrom ? (
           <div className="inspector-header-actions">
             <button
@@ -183,6 +314,24 @@ function DeclarationInspector({
           </div>
         ) : null}
       </div>
+
+      {node.sourceSnippet && isDefinitionLike ? (
+        <section className="inspector-section source-snippet-section">
+          <h3 className="inspector-heading">Definition source</h3>
+          <pre className="source-snippet">{node.sourceSnippet}</pre>
+        </section>
+      ) : null}
+
+      <SignatureSection node={node} signature={signature} />
+
+      {node.sourceSnippet && !isDefinitionLike ? (
+        <section className="inspector-section">
+          <details className="statement-details">
+            <summary>Source excerpt</summary>
+            <pre className="source-snippet source-snippet-muted">{node.sourceSnippet}</pre>
+          </details>
+        </section>
+      ) : null}
 
       <section className="inspector-section">
         <h3 className="inspector-heading">Declaration</h3>
@@ -204,11 +353,6 @@ function DeclarationInspector({
           <dt>plumbing</dt>
           <dd>{node.isPlumbing ? node.plumbingReason ?? "yes" : "no"}</dd>
         </dl>
-      </section>
-
-      <section className="inspector-section">
-        <h3 className="inspector-heading">Statement</h3>
-        <pre className="statement-block">{node.statement || "(empty statement)"}</pre>
       </section>
 
       {node.plumbingReason ? (
@@ -257,16 +401,16 @@ function DeclarationInspector({
       <ProminenceBreakdown node={node} />
 
       <EdgeList
-        title="Outgoing (uses)"
-        hint="This declaration depends on these nodes. Click to jump."
+        title="Depends on"
+        hint="This declaration depends on these nodes. Click a chip to jump."
         edges={outgoing}
         direction="outgoing"
         projected={projected}
         onNavigate={onNavigate}
       />
       <EdgeList
-        title="Incoming (used by)"
-        hint="These declarations depend on this node. Click to jump."
+        title="Used by"
+        hint="These declarations depend on this node. Click a chip to jump."
         edges={incoming}
         direction="incoming"
         projected={projected}
@@ -346,16 +490,16 @@ function ClusterInspector({
       {rootNode ? <ProminenceBreakdown node={rootNode} /> : null}
 
       <EdgeList
-        title="Outgoing (uses)"
-        hint="Bundled dependencies leaving this chapter. Click to jump."
+        title="Depends on"
+        hint="Bundled dependencies leaving this chapter. Click a chip to jump."
         edges={outgoing}
         direction="outgoing"
         projected={projected}
         onNavigate={onNavigate}
       />
       <EdgeList
-        title="Incoming (used by)"
-        hint="Bundled dependents entering this chapter. Click to jump."
+        title="Used by"
+        hint="Bundled dependents entering this chapter. Click a chip to jump."
         edges={incoming}
         direction="incoming"
         projected={projected}
@@ -397,6 +541,7 @@ export function Inspector({
   if (selectedNode?.kind === "declaration") {
     content = (
       <DeclarationInspector
+        graph={graph}
         node={selectedNode.node}
         projected={projected}
         selectedId={selectedNode.id}

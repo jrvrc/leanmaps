@@ -29,8 +29,29 @@ private def prominenceBreakdownToJson (b : ProminenceBreakdown) : Json :=
     ("compressionRatio", Json.num (JsonNumber.fromNat b.compressionRatio))
   ]
 
-private def nodeToJson (n : Node) : Json :=
+private def theoremSignaturePartsToJson (p : TheoremSignatureParts) : Json :=
   Json.mkObj [
+    ("binders", stringArrayToJson p.binders),
+    ("hypotheses", stringArrayToJson p.hypotheses),
+    ("conclusion", Json.str p.conclusion)
+  ]
+
+private def definitionSignaturePartsToJson (p : DefinitionSignatureParts) : Json :=
+  let fields := [
+    ("params", stringArrayToJson p.params),
+    ("returnType", Json.str p.returnType)
+  ]
+  let fields := match p.bodyPreview with
+    | some b => fields ++ [("bodyPreview", Json.str b)]
+    | none => fields
+  Json.mkObj fields
+
+private def signaturePartsToJson : SignatureParts → Json
+  | .theoremParts p => theoremSignaturePartsToJson p
+  | .definitionParts p => definitionSignaturePartsToJson p
+
+private def nodeToJson (n : Node) : Json :=
+  let fields := [
     ("id", Json.str n.id),
     ("name", Json.str n.name),
     ("role", Json.str n.role),
@@ -52,6 +73,13 @@ private def nodeToJson (n : Node) : Json :=
     ("prominenceBreakdown", prominenceBreakdownToJson n.prominenceBreakdown),
     ("isLandmark", Json.bool n.isLandmark)
   ]
+  let fields := match n.sourceSnippet? with
+    | some s => fields ++ [("sourceSnippet", Json.str s)]
+    | none => fields
+  let fields := match n.signatureParts? with
+    | some p => fields ++ [("signatureParts", signaturePartsToJson p)]
+    | none => fields
+  Json.mkObj fields
 
 private def edgeToJson (e : Edge) : Json :=
   Json.mkObj [

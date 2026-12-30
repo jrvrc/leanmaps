@@ -233,6 +233,90 @@ function checkBookkeepingPlumbing(graph, target, nodeMap) {
   }
 }
 
+function checkNodeComprehension(graph, target, nodeMap) {
+  assert.equal(graph.schemaVersion, "1.2.0", `${target}: schemaVersion must be 1.2.0`);
+  let snippets = 0;
+  let signatures = 0;
+  for (const node of graph.nodes) {
+    const hasSnippet = Object.prototype.hasOwnProperty.call(node, "sourceSnippet");
+    const hasSignature = Object.prototype.hasOwnProperty.call(node, "signatureParts");
+    if (node.isProjectLocal && node.source) {
+      assert.ok(hasSnippet, `${target}: project-local node ${node.id} needs sourceSnippet`);
+      assert.equal(typeof node.sourceSnippet, "string", `${target}: ${node.id} sourceSnippet type`);
+      assert.ok(
+        node.sourceSnippet.trim().length > 0,
+        `${target}: ${node.id} sourceSnippet must not be empty`,
+      );
+      assert.ok(
+        node.sourceSnippet.split("\n").length <= 20,
+        `${target}: ${node.id} sourceSnippet must be capped at 20 lines`,
+      );
+      snippets += 1;
+    } else if (!node.isProjectLocal) {
+      assert.equal(
+        hasSnippet,
+        false,
+        `${target}: external/library node ${node.id} must omit sourceSnippet`,
+      );
+    }
+
+    const theoremLike = ["theorem", "lemma", "axiom"].includes(node.role);
+    const definitionLike = ["def", "inductive", "instance"].includes(node.role);
+    if (theoremLike) {
+      assert.ok(hasSignature, `${target}: ${node.id} needs theorem signatureParts`);
+      const parts = node.signatureParts;
+      assert.ok(Array.isArray(parts.binders), `${target}: ${node.id} signatureParts.binders`);
+      assert.ok(Array.isArray(parts.hypotheses), `${target}: ${node.id} signatureParts.hypotheses`);
+      assert.equal(typeof parts.conclusion, "string", `${target}: ${node.id} conclusion`);
+      assert.ok(parts.conclusion.length > 0, `${target}: ${node.id} conclusion non-empty`);
+      assert.ok(!("params" in parts), `${target}: ${node.id} theorem parts must not have params`);
+      signatures += 1;
+    } else if (definitionLike) {
+      assert.ok(hasSignature, `${target}: ${node.id} needs definition signatureParts`);
+      const parts = node.signatureParts;
+      assert.ok(Array.isArray(parts.params), `${target}: ${node.id} signatureParts.params`);
+      assert.equal(typeof parts.returnType, "string", `${target}: ${node.id} returnType`);
+      assert.ok(parts.returnType.length > 0, `${target}: ${node.id} returnType non-empty`);
+      assert.ok(!("binders" in parts), `${target}: ${node.id} definition parts must not have binders`);
+      if ("bodyPreview" in parts) {
+        assert.ok(
+          typeof parts.bodyPreview === "string" && parts.bodyPreview.length > 0,
+          `${target}: ${node.id} bodyPreview must be a non-empty string`,
+        );
+      }
+      signatures += 1;
+    } else {
+      assert.equal(
+        hasSignature,
+        false,
+        `${target}: ${node.id} role ${node.role} must omit signatureParts`,
+      );
+    }
+  }
+
+  const twice = nodeMap.get("Fixture.twice");
+  assert.ok(twice, `${target}: expected Fixture.twice in graph`);
+  assert.match(twice.sourceSnippet, /n \+ n/, `${target}: Fixture.twice snippet should show body`);
+  assert.deepEqual(twice.signatureParts.params, ["(n : Nat)"]);
+  assert.equal(twice.signatureParts.returnType, "Nat");
+  assert.equal(twice.signatureParts.bodyPreview, "n + n");
+
+  const main = nodeMap.get(target);
+  assert.ok(main, `${target}: target node missing`);
+  assert.ok(
+    main.sourceSnippet.includes(main.name.split(".").pop()),
+    `${target}: target snippet must include its declaration name`,
+  );
+  assert.deepEqual(main.signatureParts.binders, ["(n : Nat)"]);
+  assert.ok(
+    main.signatureParts.conclusion.includes("="),
+    `${target}: target conclusion should contain the proposition`,
+  );
+  console.log(
+    `  e. node comprehension metadata: ${snippets} source snippets / ${signatures} signature parts: yes`,
+  );
+}
+
 function checkTransitiveReachability(graph, target) {
   const localIds = graph.nodes.filter((n) => n.isProjectLocal).map((n) => n.id);
   const localSet = new Set(localIds);
@@ -451,13 +535,14 @@ function main() {
     const nodeMap = validateCanonicalStructure(graph, target.name);
     checkPlumbingSafety(graph, target.name, nodeMap);
     checkBookkeepingPlumbing(graph, target.name, nodeMap);
+    checkNodeComprehension(graph, target.name, nodeMap);
     checkTransitiveReachability(graph, target.name);
     console.log("  c. transitive reduction preserves project-local reachability: yes");
     checkClusters(graph, target.name, nodeMap);
     console.log(`  d. all ${graph.clusters.length} cluster boundaries exact: yes`);
     if (target.name === "Fixture.sorry_theorem") {
       checkSorryPropagation(graph, nodeMap);
-      console.log("  e. sorryAx / custom axiom landmarks and cluster flags propagate: yes");
+      console.log("  f. sorryAx / custom axiom landmarks and cluster flags propagate: yes");
     }
   }
 

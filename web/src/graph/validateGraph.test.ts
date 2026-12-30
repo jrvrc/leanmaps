@@ -44,6 +44,32 @@ describe("local JSON graph validation", () => {
     }
   });
 
+  it("validates optional comprehension metadata", () => {
+    const graph = cloneMain();
+    const nodes = graph.nodes as Array<Record<string, unknown>>;
+    const local = nodes.find((node) => typeof node.sourceSnippet === "string");
+    expect(local).toBeDefined();
+    expect(local && "signatureParts" in local).toBe(true);
+
+    const badSnippet = cloneMain();
+    (badSnippet.nodes as Array<Record<string, unknown>>)[0]!.sourceSnippet = "";
+    const snippetResult = validateGraphJson(badSnippet);
+    expect(snippetResult.ok).toBe(false);
+
+    const badSignature = cloneMain();
+    (badSignature.nodes as Array<Record<string, unknown>>)[0]!.signatureParts = {
+      binders: [],
+      params: [],
+    };
+    const signatureResult = validateGraphJson(badSignature);
+    expect(signatureResult.ok).toBe(false);
+    if (!signatureResult.ok) {
+      expect(
+        signatureResult.errors.some((error) => error.includes("signatureParts")),
+      ).toBe(true);
+    }
+  });
+
   it("reports invalid JSON text clearly", () => {
     const result = parseGraphJson("{not json");
     expect(result.ok).toBe(false);

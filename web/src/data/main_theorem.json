@@ -1,5 +1,5 @@
 {"target": "Fixture.main_theorem",
- "schemaVersion": "1.1.0",
+ "schemaVersion": "1.2.0",
  "nodes":
  [{"statement": "{α : Sort u_1} → α → α → Prop",
    "source": null,
@@ -98,12 +98,14 @@
    "declarationKind": "theorem",
    "axioms": []},
   {"statement": "Type → Type",
+   "sourceSnippet": "class Labeled (α : Type) where\n  label : Nat",
    "source":
    {"startLine": 20,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 22,
     "endColumn": 13},
+   "signatureParts": {"returnType": "Type", "params": ["(α : Type)"]},
    "role": "inductive",
    "prominenceBreakdown":
    {"subtreeScore": 26,
@@ -127,6 +129,7 @@
    "declarationKind": "inductive",
    "axioms": []},
   {"statement": "(α : Type) → [self : Fixture.Labeled α] → Nat",
+   "sourceSnippet": "label : Nat",
    "source":
    {"startLine": 22,
     "startColumn": 2,
@@ -156,12 +159,16 @@
    "declarationKind": "definition",
    "axioms": []},
   {"statement": "{α : Type} → Nat → Fixture.Labeled α",
+   "sourceSnippet": "class Labeled (α : Type) where",
    "source":
    {"startLine": 21,
     "startColumn": 6,
     "file": "Fixture.lean",
     "endLine": 21,
     "endColumn": 13},
+   "signatureParts":
+   {"returnType": "Fixture.Labeled α",
+    "params": ["{α : Type}", "(label : Nat)"]},
    "role": "inductive",
    "prominenceBreakdown":
    {"subtreeScore": 26,
@@ -185,12 +192,18 @@
    "declarationKind": "constructor",
    "axioms": []},
   {"statement": "∀ (a b c : Nat), a + b + c = a + (b + c)",
+   "sourceSnippet":
+   "theorem add_assoc_local (a b c : Nat) : a + b + c = a + (b + c) :=\n  Nat.add_assoc a b c",
    "source":
    {"startLine": 40,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 41,
     "endColumn": 21},
+   "signatureParts":
+   {"hypotheses": [],
+    "conclusion": "a + b + c = a + (b + c)",
+    "binders": ["(a : Nat)", "(b : Nat)", "(c : Nat)"]},
    "role": "lemma",
    "prominenceBreakdown":
    {"subtreeScore": 52,
@@ -214,12 +227,18 @@
    "declarationKind": "theorem",
    "axioms": []},
   {"statement": "∀ (a b : Nat), a + b = b + a",
+   "sourceSnippet":
+   "theorem add_comm_local (a b : Nat) : a + b = b + a :=\n  Nat.add_comm a b",
    "source":
    {"startLine": 37,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 38,
     "endColumn": 18},
+   "signatureParts":
+   {"hypotheses": [],
+    "conclusion": "a + b = b + a",
+    "binders": ["(a : Nat)", "(b : Nat)"]},
    "role": "lemma",
    "prominenceBreakdown":
    {"subtreeScore": 52,
@@ -243,12 +262,16 @@
    "declarationKind": "theorem",
    "axioms": []},
   {"statement": "∀ (n : Nat), n + 0 = n",
+   "sourceSnippet":
+   "theorem add_zero_right (n : Nat) : n + 0 = n :=\n  Nat.add_zero n",
    "source":
    {"startLine": 34,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 35,
     "endColumn": 16},
+   "signatureParts":
+   {"hypotheses": [], "conclusion": "n + 0 = n", "binders": ["(n : Nat)"]},
    "role": "lemma",
    "prominenceBreakdown":
    {"subtreeScore": 52,
@@ -272,12 +295,17 @@
    "declarationKind": "theorem",
    "axioms": []},
   {"statement": "Fixture.Labeled Nat",
+   "sourceSnippet": "instance labeledNat : Labeled Nat where\n  label := 7",
    "source":
    {"startLine": 24,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 26,
     "endColumn": 12},
+   "signatureParts":
+   {"returnType": "Fixture.Labeled Nat",
+    "params": [],
+    "bodyPreview": "{ label := 7 }"},
    "role": "instance",
    "prominenceBreakdown":
    {"subtreeScore": 26,
@@ -302,12 +330,19 @@
    "axioms": []},
   {"statement":
    "∀ (n : Nat), Fixture.quad (Fixture.shift n) + (Fixture.twice 0 + Fixture.natLabel) = Fixture.twice (Fixture.twice n + 2) + 7",
+   "sourceSnippet":
+   "theorem main_theorem (n : Nat) :\n    quad (shift n) + (twice 0 + natLabel)\n      = twice (twice n + 2) + 7 := by\n  have hshift : shift n = n + 1 := shift_eq n\n  have hquad : quad (shift n) = twice (twice (shift n)) := quad_eq (shift n)\n  have hsucc : twice (n + 1) = twice n + twice 1 := twice_succ_eq n\n  have hone : twice 1 = 2 := twice_one\n  have hzero : twice 0 = 0 := twice_zero\n  have hlabel : natLabel = 7 := natLabel_eq\n  rw [hquad, hshift, hsucc, hone, hzero, hlabel]",
    "source":
    {"startLine": 85,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 96,
     "endColumn": 48},
+   "signatureParts":
+   {"hypotheses": [],
+    "conclusion":
+    "Fixture.quad (Fixture.shift n) + (Fixture.twice 0 + Fixture.natLabel) = Fixture.twice (Fixture.twice n + 2) + 7",
+    "binders": ["(n : Nat)"]},
    "role": "theorem",
    "prominenceBreakdown":
    {"subtreeScore": 1000,
@@ -331,12 +366,17 @@
    "declarationKind": "theorem",
    "axioms": []},
   {"statement": "Nat",
+   "sourceSnippet": "def natLabel : Nat := Labeled.label Nat",
    "source":
    {"startLine": 28,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 29,
     "endColumn": 39},
+   "signatureParts":
+   {"returnType": "Nat",
+    "params": [],
+    "bodyPreview": "Fixture.Labeled.label Nat"},
    "role": "def",
    "prominenceBreakdown":
    {"subtreeScore": 131,
@@ -360,12 +400,15 @@
    "declarationKind": "definition",
    "axioms": []},
   {"statement": "Fixture.natLabel = 7",
+   "sourceSnippet": "theorem natLabel_eq : natLabel = 7 :=\n  rfl",
    "source":
    {"startLine": 82,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 83,
     "endColumn": 5},
+   "signatureParts":
+   {"hypotheses": [], "conclusion": "Fixture.natLabel = 7", "binders": []},
    "role": "lemma",
    "prominenceBreakdown":
    {"subtreeScore": 26,
@@ -389,12 +432,17 @@
    "declarationKind": "theorem",
    "axioms": []},
   {"statement": "Nat → Nat",
+   "sourceSnippet": "def quad (n : Nat) : Nat := twice (twice n)",
    "source":
    {"startLine": 14,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 15,
     "endColumn": 43},
+   "signatureParts":
+   {"returnType": "Nat",
+    "params": ["(n : Nat)"],
+    "bodyPreview": "Fixture.twice (Fixture.twice n)"},
    "role": "def",
    "prominenceBreakdown":
    {"subtreeScore": 26,
@@ -418,12 +466,18 @@
    "declarationKind": "definition",
    "axioms": []},
   {"statement": "∀ (n : Nat), Fixture.quad n = Fixture.twice (Fixture.twice n)",
+   "sourceSnippet":
+   "theorem quad_eq (n : Nat) : quad n = twice (twice n) :=\n  rfl",
    "source":
    {"startLine": 52,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 53,
     "endColumn": 5},
+   "signatureParts":
+   {"hypotheses": [],
+    "conclusion": "Fixture.quad n = Fixture.twice (Fixture.twice n)",
+    "binders": ["(n : Nat)"]},
    "role": "lemma",
    "prominenceBreakdown":
    {"subtreeScore": 26,
@@ -447,12 +501,15 @@
    "declarationKind": "theorem",
    "axioms": []},
   {"statement": "Nat → Nat",
+   "sourceSnippet": "def shift (n : Nat) : Nat := n + 1",
    "source":
    {"startLine": 17,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 18,
     "endColumn": 34},
+   "signatureParts":
+   {"returnType": "Nat", "params": ["(n : Nat)"], "bodyPreview": "n + 1"},
    "role": "def",
    "prominenceBreakdown":
    {"subtreeScore": 26,
@@ -476,12 +533,17 @@
    "declarationKind": "definition",
    "axioms": []},
   {"statement": "∀ (n : Nat), Fixture.shift n = n + 1",
+   "sourceSnippet": "theorem shift_eq (n : Nat) : shift n = n + 1 :=\n  rfl",
    "source":
    {"startLine": 49,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 50,
     "endColumn": 5},
+   "signatureParts":
+   {"hypotheses": [],
+    "conclusion": "Fixture.shift n = n + 1",
+    "binders": ["(n : Nat)"]},
    "role": "lemma",
    "prominenceBreakdown":
    {"subtreeScore": 26,
@@ -505,12 +567,15 @@
    "declarationKind": "theorem",
    "axioms": []},
   {"statement": "Nat → Nat",
+   "sourceSnippet": "def twice (n : Nat) : Nat := n + n",
    "source":
    {"startLine": 11,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 12,
     "endColumn": 34},
+   "signatureParts":
+   {"returnType": "Nat", "params": ["(n : Nat)"], "bodyPreview": "n + n"},
    "role": "def",
    "prominenceBreakdown":
    {"subtreeScore": 26,
@@ -535,12 +600,18 @@
    "axioms": []},
   {"statement":
    "∀ (a b : Nat), Fixture.twice (a + b) = Fixture.twice a + Fixture.twice b",
+   "sourceSnippet":
+   "theorem twice_add (a b : Nat) : twice (a + b) = twice a + twice b := by\n  rw [twice_eq (a + b), twice_eq a, twice_eq b]\n  calc\n    (a + b) + (a + b) = a + (b + (a + b)) := add_assoc_local a b (a + b)\n    _ = a + ((b + a) + b) := by rw [← add_assoc_local b a b]\n    _ = a + ((a + b) + b) := by rw [add_comm_local b a]\n    _ = a + (a + (b + b)) := by rw [add_assoc_local a b b]\n    _ = (a + a) + (b + b) := by rw [← add_assoc_local a a (b + b)]",
    "source":
    {"startLine": 61,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 68,
     "endColumn": 66},
+   "signatureParts":
+   {"hypotheses": [],
+    "conclusion": "Fixture.twice (a + b) = Fixture.twice a + Fixture.twice b",
+    "binders": ["(a : Nat)", "(b : Nat)"]},
    "role": "lemma",
    "prominenceBreakdown":
    {"subtreeScore": 210,
@@ -564,12 +635,17 @@
    "declarationKind": "theorem",
    "axioms": []},
   {"statement": "∀ (n : Nat), Fixture.twice n = n + n",
+   "sourceSnippet": "theorem twice_eq (n : Nat) : twice n = n + n :=\n  rfl",
    "source":
    {"startLine": 46,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 47,
     "endColumn": 5},
+   "signatureParts":
+   {"hypotheses": [],
+    "conclusion": "Fixture.twice n = n + n",
+    "binders": ["(n : Nat)"]},
    "role": "lemma",
    "prominenceBreakdown":
    {"subtreeScore": 26,
@@ -593,12 +669,15 @@
    "declarationKind": "theorem",
    "axioms": []},
   {"statement": "Fixture.twice 1 = 2",
+   "sourceSnippet": "theorem twice_one : twice 1 = 2 := by\n  rw [twice_eq 1]",
    "source":
    {"startLine": 58,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 59,
     "endColumn": 17},
+   "signatureParts":
+   {"hypotheses": [], "conclusion": "Fixture.twice 1 = 2", "binders": []},
    "role": "lemma",
    "prominenceBreakdown":
    {"subtreeScore": 26,
@@ -623,12 +702,18 @@
    "axioms": []},
   {"statement":
    "∀ (n : Nat), Fixture.twice (n + 1) = Fixture.twice n + Fixture.twice 1",
+   "sourceSnippet":
+   "theorem twice_succ_eq (n : Nat) : twice (n + 1) = twice n + twice 1 :=\n  twice_add n 1",
    "source":
    {"startLine": 70,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 71,
     "endColumn": 15},
+   "signatureParts":
+   {"hypotheses": [],
+    "conclusion": "Fixture.twice (n + 1) = Fixture.twice n + Fixture.twice 1",
+    "binders": ["(n : Nat)"]},
    "role": "lemma",
    "prominenceBreakdown":
    {"subtreeScore": 236,
@@ -652,12 +737,16 @@
    "declarationKind": "theorem",
    "axioms": []},
   {"statement": "Fixture.twice 0 = 0",
+   "sourceSnippet":
+   "theorem twice_zero : twice 0 = 0 := by\n  rw [twice_eq 0, add_zero_right 0]",
    "source":
    {"startLine": 55,
     "startColumn": 0,
     "file": "Fixture.lean",
     "endLine": 56,
     "endColumn": 35},
+   "signatureParts":
+   {"hypotheses": [], "conclusion": "Fixture.twice 0 = 0", "binders": []},
    "role": "lemma",
    "prominenceBreakdown":
    {"subtreeScore": 78,
