@@ -25,6 +25,7 @@ const ROLES = new Set([
   "plumbing",
   "external",
   "local",
+  "step",
 ]);
 
 const DECLARATION_KINDS = new Set([
@@ -36,9 +37,21 @@ const DECLARATION_KINDS = new Set([
   "recursor",
   "opaque",
   "quotient",
+  "step",
 ]);
 
 const EDGE_KINDS = new Set(["type", "proof"]);
+const STEP_KINDS = new Set([
+  "have",
+  "let",
+  "induction",
+  "cases",
+  "match",
+  "calc",
+  "branch",
+  "tactic",
+]);
+const SUPPORTED_SCHEMA_VERSIONS = new Set(["1.1.0", "1.2.0", "1.3.0"]);
 const BOUNDARY_DIRECTIONS = new Set(["outgoing", "incoming"]);
 
 function isObject(value: unknown): value is JsonObject {
@@ -233,6 +246,79 @@ function validateSignatureParts(value: unknown, path: string, errors: string[]):
   );
 }
 
+function validateGoalState(value: unknown, path: string, errors: string[]): void {
+  if (!isObject(value)) {
+    addError(errors, path, "must be an object");
+    return;
+  }
+  const required = ["hypotheses", "target"] as const;
+  const keys = ["caseName", ...required] as const;
+  checkKeys(value, keys, required, path, errors);
+  if ("caseName" in value) {
+    checkString(value.caseName, `${path}/caseName`, errors, { minLength: 1 });
+  }
+  checkStringArray(value.hypotheses, `${path}/hypotheses`, errors, {
+    minLength: 1,
+    unique: true,
+  });
+  checkString(value.target, `${path}/target`, errors, { minLength: 1 });
+}
+
+function validateProofState(value: unknown, path: string, errors: string[]): void {
+  if (!isObject(value)) {
+    addError(errors, path, "must be an object");
+    return;
+  }
+  checkKeys(value, ["goals"], ["goals"], path, errors);
+  if (!Array.isArray(value.goals)) {
+    addError(errors, `${path}/goals`, "must be an array");
+    return;
+  }
+  value.goals.forEach((goal, index) =>
+    validateGoalState(goal, `${path}/goals/${index}`, errors),
+  );
+}
+
+function validateProofStateDiff(value: unknown, path: string, errors: string[]): void {
+  if (!isObject(value)) {
+    addError(errors, path, "must be an object");
+    return;
+  }
+  const keys = [
+    "addedHypotheses",
+    "removedHypotheses",
+    "changedHypotheses",
+    "goalBefore",
+    "goalAfter",
+  ] as const;
+  checkKeys(value, keys, keys, path, errors);
+  checkStringArray(value.addedHypotheses, `${path}/addedHypotheses`, errors, {
+    minLength: 1,
+    unique: true,
+  });
+  checkStringArray(value.removedHypotheses, `${path}/removedHypotheses`, errors, {
+    minLength: 1,
+    unique: true,
+  });
+  if (!Array.isArray(value.changedHypotheses)) {
+    addError(errors, `${path}/changedHypotheses`, "must be an array");
+  } else {
+    value.changedHypotheses.forEach((change, index) => {
+      const changePath = `${path}/changedHypotheses/${index}`;
+      if (!isObject(change)) {
+        addError(errors, changePath, "must be an object");
+        return;
+      }
+      checkKeys(change, ["name", "before", "after"], ["name", "before", "after"], changePath, errors);
+      checkString(change.name, `${changePath}/name`, errors, { minLength: 1 });
+      checkString(change.before, `${changePath}/before`, errors, { minLength: 1 });
+      checkString(change.after, `${changePath}/after`, errors, { minLength: 1 });
+    });
+  }
+  checkString(value.goalBefore, `${path}/goalBefore`, errors, { minLength: 1 });
+  checkString(value.goalAfter, `${path}/goalAfter`, errors, { minLength: 1 });
+}
+
 function validateNode(value: unknown, path: string, errors: string[]): void {
   if (!isObject(value)) {
     addError(errors, path, "must be an object");
@@ -256,7 +342,17 @@ function validateNode(value: unknown, path: string, errors: string[]): void {
     "prominenceBreakdown",
     "isLandmark",
   ] as const;
-  const keys = [...requiredKeys, "sourceSnippet", "signatureParts"] as const;
+  const stepKeys = [
+    "parentDecl",
+    "stepKind",
+    "stepOrder",
+    "label",
+    "stepName",
+    "stateBefore",
+    "stateAfter",
+    "stateDiff",
+  ] as const;
+  const keys = [...requiredKeys, "sourceSnippet", "signatureParts", ...stepKeys] as const;
   checkKeys(value, keys, requiredKeys, path, errors);
   checkString(value.id, `${path}/id`, errors, { minLength: 1 });
   checkString(value.name, `${path}/name`, errors, { minLength: 1 });
@@ -289,6 +385,51 @@ function validateNode(value: unknown, path: string, errors: string[]): void {
   checkInteger(value.prominence, `${path}/prominence`, errors, { min: 0, max: 1000 });
   validateProminenceBreakdown(value.prominenceBreakdown, `${path}/prominenceBreakdown`, errors);
   checkBoolean(value.isLandmark, `${path}/isLandmark`, errors);
+
+  if (value.role === "step") {
+    const stepRequired = [
+      "parentDecl",
+      "stepKind",
+      "stepOrder",
+      "label",
+      "stateBefore",
+      "stateAfter",
+      "stateDiff",
+    ] as const;
+    for (const key of stepRequired) {
+      if (!(key in value)) addError(errors, path, `step node missing required property "${key}"`);
+    }
+  } else {
+    for (const key of stepKeys) {
+      if (key in value) addError(errors, path, `unexpected step property "${key}"`);
+    }
+  }
+  if ("parentDecl" in value) {
+    checkString(value.parentDecl, `${path}/parentDecl`, errors, { minLength: 1 });
+  }
+  if ("stepKind" in value) {
+    if (typeof value.stepKind !== "string" || !STEP_KINDS.has(value.stepKind)) {
+      addError(errors, `${path}/stepKind`, "is not a valid step kind");
+    }
+  }
+  if ("stepOrder" in value) {
+    checkInteger(value.stepOrder, `${path}/stepOrder`, errors, { min: 0 });
+  }
+  if ("label" in value) {
+    checkString(value.label, `${path}/label`, errors, { minLength: 1 });
+  }
+  if ("stepName" in value) {
+    checkString(value.stepName, `${path}/stepName`, errors, { minLength: 1 });
+  }
+  if ("stateBefore" in value) {
+    validateProofState(value.stateBefore, `${path}/stateBefore`, errors);
+  }
+  if ("stateAfter" in value) {
+    validateProofState(value.stateAfter, `${path}/stateAfter`, errors);
+  }
+  if ("stateDiff" in value) {
+    validateProofStateDiff(value.stateDiff, `${path}/stateDiff`, errors);
+  }
 }
 
 function validateEdge(value: unknown, path: string, errors: string[]): void {
@@ -422,8 +563,15 @@ export function validateGraphJson(input: unknown): GraphValidationResult {
     "meta",
   ] as const;
   checkKeys(input, keys, keys, "/", errors);
-  if (input.schemaVersion !== "1.2.0") {
-    addError(errors, "/schemaVersion", "must equal \"1.2.0\"");
+  if (
+    typeof input.schemaVersion !== "string" ||
+    !SUPPORTED_SCHEMA_VERSIONS.has(input.schemaVersion)
+  ) {
+    addError(
+      errors,
+      "/schemaVersion",
+      'must equal "1.1.0", "1.2.0", or "1.3.0"',
+    );
   }
   if (input.generator !== "leanmaps-extractor") {
     addError(errors, "/generator", "must equal \"leanmaps-extractor\"");

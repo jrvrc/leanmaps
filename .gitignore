@@ -1,8 +1,28 @@
+# Lean / Lake
 .lake/
 fixtures/.lake/
 extractor/.lake/
-web/node_modules/
-web/dist/
+examples/.lake/
 *.olean
 *.ilean
+
+# Node / Web
+web/node_modules/
+web/dist/
+node_modules/
+dist/
+
+# Environment / secrets
+.env
+.env.*
+*.pem
+*.key
+
+# OS / editor junk
 .DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*~

@@ -14,11 +14,28 @@ const webDir = path.resolve(here, "..");
 const repoRoot = path.resolve(webDir, "..");
 const extractorDir = path.join(repoRoot, "extractor");
 const fixturesDir = path.join(repoRoot, "fixtures");
+const examplesDir = path.join(repoRoot, "examples");
 const outDir = path.join(webDir, "src", "data");
 
 const FIXTURES = [
-  { target: "Fixture.main_theorem", slug: "main_theorem" },
-  { target: "Fixture.sorry_theorem", slug: "sorry_theorem" },
+  {
+    target: "Sqrt2.irrational_sqrt_two",
+    slug: "sqrt2_irrational",
+    projectDir: examplesDir,
+    extraArgs: ["--with-steps"],
+  },
+  {
+    target: "Fixture.main_theorem",
+    slug: "main_theorem",
+    projectDir: fixturesDir,
+    extraArgs: ["--with-steps"],
+  },
+  {
+    target: "Fixture.sorry_theorem",
+    slug: "sorry_theorem",
+    projectDir: fixturesDir,
+    extraArgs: ["--with-steps"],
+  },
 ];
 
 function childEnv() {
@@ -60,10 +77,18 @@ mkdirSync(outDir, { recursive: true });
 for (const fixture of FIXTURES) {
   const outPath = path.join(outDir, `${fixture.slug}.json`);
   // lake exe resolves relative paths from the extractor directory.
-  const relFixtures = path.relative(extractorDir, fixturesDir);
+  const relProject = path.relative(extractorDir, fixture.projectDir);
   run(
     "lake",
-    ["exe", "leanmaps", relFixtures, fixture.target, "--out", outPath],
+    [
+      "exe",
+      "leanmaps",
+      relProject,
+      fixture.target,
+      ...fixture.extraArgs,
+      "--out",
+      outPath,
+    ],
     { cwd: extractorDir },
   );
   console.log(`bundled ${fixture.target} -> ${path.relative(repoRoot, outPath)}`);

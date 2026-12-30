@@ -11,6 +11,7 @@ export const ROLE_LABELS: Record<NodeRole, string> = {
   plumbing: "plumbing",
   external: "external",
   local: "local",
+  step: "step",
 };
 
 export const ROLE_CLASS: Record<NodeRole, string> = {
@@ -24,6 +25,7 @@ export const ROLE_CLASS: Record<NodeRole, string> = {
   plumbing: "role-plumbing",
   external: "role-external",
   local: "role-local",
+  step: "role-step",
 };
 
 export const EDGE_COLORS = {

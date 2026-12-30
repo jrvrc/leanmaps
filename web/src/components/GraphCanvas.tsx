@@ -206,17 +206,40 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
   useImperativeHandle(ref, () => ({ fit, focusNode }), [fit, focusNode]);
 
-  // One-time initial fit per graph switch; never called on expand/collapse.
-  // Cluster toggles anchor the toggled chapter's screen position instead.
+  // One-time initial fit per graph switch; retry until the layout nodes have
+  // measured dimensions in the React Flow store. Never called on expand/collapse.
+  useEffect(() => {
+    if (!laidOut) return;
+    const resetKey = laidOut.resetKey;
+    if (lastFitResetKeyRef.current === resetKey) return;
+    let cancelled = false;
+    let attempts = 0;
+    let timer: number | undefined;
+    const tryFit = () => {
+      if (cancelled) return;
+      attempts += 1;
+      void flow.fitView({ padding: 0.14, duration: 0 }).then((fitted) => {
+        if (cancelled) return;
+        if (fitted) {
+          lastFitResetKeyRef.current = resetKey;
+          pendingAnchorRef.current = null;
+        } else if (attempts < 20) {
+          timer = window.setTimeout(tryFit, 50);
+        }
+      });
+    };
+    timer = window.setTimeout(tryFit, 0);
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [flow, laidOut]);
+
+  // Cluster toggles anchor the toggled chapter's screen position instead of
+  // re-fitting the viewport.
   useEffect(() => {
     if (!laidOut || !nodesInitialized) return;
     const frame = window.requestAnimationFrame(() => {
-      if (lastFitResetKeyRef.current !== laidOut.resetKey) {
-        lastFitResetKeyRef.current = laidOut.resetKey;
-        pendingAnchorRef.current = null;
-        void flow.fitView({ padding: 0.14, duration: 0 });
-        return;
-      }
       const anchor = pendingAnchorRef.current;
       if (!anchor) return;
       const center = absoluteCenter(laidOut.layout, anchor.clusterId);
@@ -378,6 +401,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     }
     if (node.data.dimmed) return "#e2e8f0";
     const graphNode = node.data.projected.node;
+    if (graphNode.role === "step") return "#6366f1";
     if (graphNode.role === "sorry" || graphNode.hasSorry) return "#ef4444";
     if (graphNode.role === "axiom") return "#f59e0b";
     if (node.data.projected.isTarget) return "#4338ca";

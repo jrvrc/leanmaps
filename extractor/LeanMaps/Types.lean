@@ -48,6 +48,31 @@ inductive SignatureParts where
   | definitionParts (parts : DefinitionSignatureParts)
   deriving Repr, Inhabited, BEq
 
+/-- One pretty-printed goal in a deterministic L3 proof-state snapshot. -/
+structure GoalState where
+  caseName?    : Option String
+  hypotheses   : Array String
+  target       : String
+  deriving Repr, Inhabited, BEq
+
+structure ProofState where
+  goals : Array GoalState
+  deriving Repr, Inhabited, BEq
+
+structure HypothesisChange where
+  name   : String
+  before : String
+  after  : String
+  deriving Repr, Inhabited, BEq
+
+structure ProofStateDiff where
+  addedHypotheses   : Array String
+  removedHypotheses : Array String
+  changedHypotheses : Array HypothesisChange
+  goalBefore        : String
+  goalAfter         : String
+  deriving Repr, Inhabited, BEq
+
 structure Node where
   id               : String
   name             : String
@@ -67,6 +92,14 @@ structure Node where
   prominence       : Nat
   prominenceBreakdown : ProminenceBreakdown
   isLandmark       : Bool
+  parentDecl?      : Option String := none
+  stepKind?        : Option String := none
+  stepOrder?       : Option Nat := none
+  label?           : Option String := none
+  stepName?        : Option String := none
+  stateBefore?     : Option ProofState := none
+  stateAfter?      : Option ProofState := none
+  stateDiff?       : Option ProofStateDiff := none
   deriving Repr, Inhabited
 
 structure Edge where
@@ -122,7 +155,7 @@ structure Graph where
   metaInfo      : GraphMeta
   deriving Repr, Inhabited
 
-def graphSchemaVersion : String := "1.2.0"
+def graphSchemaVersion : String := "1.3.0"
 
 def graphGenerator : String := "leanmaps-extractor"
 

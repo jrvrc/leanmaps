@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,8 +12,7 @@ const webDir = path.resolve(here, "..");
 const repoRoot = path.resolve(webDir, "..");
 const extractorDir = path.join(repoRoot, "extractor");
 
-const tmpBase = existsSync("/tmp/opencode") ? "/tmp/opencode" : os.tmpdir();
-const tmpDir = mkdtempSync(path.join(tmpBase, "leanmaps-m2-"));
+const tmpDir = mkdtempSync(path.join(os.tmpdir(), "leanmaps-m2-"));
 
 function childEnv() {
   const env = { ...process.env };
@@ -234,7 +233,7 @@ function checkBookkeepingPlumbing(graph, target, nodeMap) {
 }
 
 function checkNodeComprehension(graph, target, nodeMap) {
-  assert.equal(graph.schemaVersion, "1.2.0", `${target}: schemaVersion must be 1.2.0`);
+  assert.equal(graph.schemaVersion, "1.3.0", `${target}: schemaVersion must be 1.3.0`);
   let snippets = 0;
   let signatures = 0;
   for (const node of graph.nodes) {
@@ -294,12 +293,14 @@ function checkNodeComprehension(graph, target, nodeMap) {
     }
   }
 
-  const twice = nodeMap.get("Fixture.twice");
-  assert.ok(twice, `${target}: expected Fixture.twice in graph`);
-  assert.match(twice.sourceSnippet, /n \+ n/, `${target}: Fixture.twice snippet should show body`);
-  assert.deepEqual(twice.signatureParts.params, ["(n : Nat)"]);
-  assert.equal(twice.signatureParts.returnType, "Nat");
-  assert.equal(twice.signatureParts.bodyPreview, "n + n");
+  if (target.startsWith("Fixture.")) {
+    const twice = nodeMap.get("Fixture.twice");
+    assert.ok(twice, `${target}: expected Fixture.twice in graph`);
+    assert.match(twice.sourceSnippet, /n \+ n/, `${target}: Fixture.twice snippet should show body`);
+    assert.deepEqual(twice.signatureParts.params, ["(n : Nat)"]);
+    assert.equal(twice.signatureParts.returnType, "Nat");
+    assert.equal(twice.signatureParts.bodyPreview, "n + n");
+  }
 
   const main = nodeMap.get(target);
   assert.ok(main, `${target}: target node missing`);
@@ -307,13 +308,178 @@ function checkNodeComprehension(graph, target, nodeMap) {
     main.sourceSnippet.includes(main.name.split(".").pop()),
     `${target}: target snippet must include its declaration name`,
   );
-  assert.deepEqual(main.signatureParts.binders, ["(n : Nat)"]);
+  if (target.startsWith("Fixture.")) {
+    assert.deepEqual(main.signatureParts.binders, ["(n : Nat)"]);
+  }
   assert.ok(
-    main.signatureParts.conclusion.includes("="),
+    main.signatureParts.conclusion.includes("=") || main.signatureParts.conclusion.includes("∃"),
     `${target}: target conclusion should contain the proposition`,
   );
   console.log(
     `  e. node comprehension metadata: ${snippets} source snippets / ${signatures} signature parts: yes`,
+  );
+}
+
+const STEP_KINDS = new Set([
+  "have",
+  "let",
+  "induction",
+  "cases",
+  "match",
+  "calc",
+  "branch",
+  "tactic",
+]);
+
+function assertNoEphemeralNames(graph, target) {
+  for (const node of graph.nodes.filter((n) => n.role === "step")) {
+    const text = JSON.stringify({
+      label: node.label,
+      stateBefore: node.stateBefore,
+      stateAfter: node.stateAfter,
+      stateDiff: node.stateDiff,
+    });
+    assert.ok(
+      !/_uniq\.\d+/.test(text) && !/\?m\.\d+/.test(text),
+      `${target}: step ${node.id} leaked ephemeral Lean names`,
+    );
+  }
+}
+
+function checkProofSteps(graph, target, nodeMap) {
+  assert.equal(graph.schemaVersion, "1.3.0", `${target}: schemaVersion must be 1.3.0`);
+  const steps = graph.nodes.filter((node) => node.role === "step");
+  assert.ok(steps.length > 0, `${target}: expected extracted L3 proof steps`);
+
+  const clusterByMember = new Map();
+  for (const cluster of graph.clusters) {
+    for (const memberId of cluster.memberIds) {
+      if (!clusterByMember.has(memberId)) clusterByMember.set(memberId, []);
+      clusterByMember.get(memberId).push(cluster);
+    }
+  }
+
+  const byParent = new Map();
+  for (const step of steps) {
+    assert.equal(step.declarationKind, "step", `${target}: ${step.id} declarationKind`);
+    assert.equal(step.isProjectLocal, true, `${target}: ${step.id} isProjectLocal`);
+    assert.equal(step.isPlumbing, false, `${target}: ${step.id} must not be plumbing`);
+    assert.equal(step.isLandmark, false, `${target}: ${step.id} must not be landmark`);
+    assert.equal(step.plumbingReason, null, `${target}: ${step.id} plumbingReason`);
+    assert.ok(STEP_KINDS.has(step.stepKind), `${target}: ${step.id} bad stepKind ${step.stepKind}`);
+    assert.ok(Number.isInteger(step.stepOrder) && step.stepOrder >= 0, `${target}: ${step.id} stepOrder`);
+    assert.ok(typeof step.label === "string" && step.label.length > 0, `${target}: ${step.id} label`);
+    assert.ok(typeof step.parentDecl === "string", `${target}: ${step.id} parentDecl`);
+    const parent = nodeMap.get(step.parentDecl);
+    assert.ok(parent, `${target}: ${step.id} parent ${step.parentDecl} missing`);
+    assert.equal(parent.declarationKind, "theorem", `${target}: ${step.id} parent must be theorem`);
+    assert.ok(step.source, `${target}: ${step.id} needs source span`);
+    assert.ok(step.sourceSnippet && step.sourceSnippet.split("\n").length <= 20, `${target}: ${step.id} snippet`);
+
+    for (const field of ["stateBefore", "stateAfter"]) {
+      const state = step[field];
+      assert.ok(state && Array.isArray(state.goals), `${target}: ${step.id} ${field}`);
+      for (const goal of state.goals) {
+        assert.ok(Array.isArray(goal.hypotheses), `${target}: ${step.id} ${field} hypotheses`);
+        assert.ok(isSortedUnique(goal.hypotheses), `${target}: ${step.id} ${field} hypotheses must be sorted`);
+        assert.ok(typeof goal.target === "string" && goal.target.length > 0, `${target}: ${step.id} ${field} target`);
+      }
+    }
+    const diff = step.stateDiff;
+    assert.ok(diff, `${target}: ${step.id} stateDiff`);
+    assert.ok(isSortedUnique(diff.addedHypotheses), `${target}: ${step.id} addedHypotheses sorted`);
+    assert.ok(isSortedUnique(diff.removedHypotheses), `${target}: ${step.id} removedHypotheses sorted`);
+    const changedNames = diff.changedHypotheses.map((change) => change.name);
+    assert.ok(isSortedUnique(changedNames), `${target}: ${step.id} changedHypotheses sorted`);
+    assert.ok(typeof diff.goalBefore === "string" && diff.goalBefore.length > 0, `${target}: ${step.id} goalBefore`);
+    assert.ok(typeof diff.goalAfter === "string" && diff.goalAfter.length > 0, `${target}: ${step.id} goalAfter`);
+
+    // Attached inside its owning declaration's cluster.
+    const parentClusters = clusterByMember.get(parent.id) ?? [];
+    assert.ok(
+      parentClusters.some((cluster) => cluster.memberIds.includes(step.id)),
+      `${target}: ${step.id} must be included in a cluster containing its owning declaration`,
+    );
+
+    if (!byParent.has(step.parentDecl)) byParent.set(step.parentDecl, []);
+    byParent.get(step.parentDecl).push(step);
+  }
+
+  for (const [parentId, parentSteps] of byParent) {
+    const orders = parentSteps.map((step) => step.stepOrder).sort((a, b) => a - b);
+    assert.deepEqual(
+      orders,
+      orders.map((_, index) => index),
+      `${target}: ${parentId} stepOrder must be contiguous from 0`,
+    );
+  }
+
+  assertNoEphemeralNames(graph, target);
+
+  const mainSteps = byParent.get(target) ?? [];
+  const haveSteps = mainSteps.filter((step) => step.stepKind === "have");
+  assert.ok(haveSteps.length >= 1, `${target}: expected have steps on target`);
+  if (target.startsWith("Fixture.")) {
+    const hshift = haveSteps.find((step) => step.stepName === "hshift");
+    assert.ok(hshift, `${target}: expected have hshift step`);
+    assert.ok(
+      hshift.stateDiff.addedHypotheses.some((h) => h.startsWith("hshift :") && h.includes("shift n = n + 1")),
+      `${target}: hshift step should add hshift hypothesis`,
+    );
+    assert.ok(
+      hshift.stateDiff.goalBefore.includes("quad (shift n)"),
+      `${target}: hshift goalBefore should preserve target context`,
+    );
+  }
+
+  if (target === "Fixture.main_theorem") {
+    const indSteps = byParent.get("Fixture.add_zero_left_ind") ?? [];
+    assert.ok(
+      indSteps.some((step) => step.stepKind === "induction"),
+      "main: add_zero_left_ind needs induction step",
+    );
+    const branches = indSteps.filter((step) => step.stepKind === "branch");
+    assert.ok(branches.length >= 2, "main: induction theorem needs branch sub-steps");
+    assert.ok(
+      branches.some((step) => step.label.includes("zero")),
+      "main: induction branch zero missing",
+    );
+    assert.ok(
+      branches.some((step) => step.label.includes("succ")),
+      "main: induction branch succ missing",
+    );
+    const calcSteps = steps.filter((step) => step.parentDecl === "Fixture.twice_add" && step.stepKind === "calc");
+    assert.ok(calcSteps.length >= 1, "main: twice_add calc step missing");
+    assert.match(calcSteps[0].label, /calc/, "main: calc label should mention calc");
+  }
+  if (target === "Fixture.sorry_theorem") {
+    assert.ok(
+      steps.some((step) => step.stepKind === "tactic" && step.label.trim() === "sorry"),
+      "sorry target: final sorry tactic step missing",
+    );
+  }
+  if (target === "Sqrt2.irrational_sqrt_two") {
+    assert.ok(
+      haveSteps.some((step) => step.stepName === "haSqEven"),
+      "example target: expected have haSqEven step",
+    );
+    assert.ok(
+      mainSteps.some((step) => step.stepKind === "cases"),
+      "example target: expected case split step",
+    );
+    const auxSteps = byParent.get("Sqrt2.no_sqrt_two_aux") ?? [];
+    assert.ok(
+      auxSteps.some((step) => step.stepKind === "induction"),
+      "example: no_sqrt_two_aux needs induction step",
+    );
+    assert.ok(
+      auxSteps.some((step) => step.stepKind === "branch"),
+      "example: no_sqrt_two_aux needs induction branch step",
+    );
+  }
+
+  console.log(
+    `  g. L3 proof steps: ${steps.length} step nodes across ${byParent.size} declarations (normalized, attached to clusters): yes`,
   );
 }
 
@@ -500,8 +666,21 @@ function main() {
   run("lake", ["build"], { cwd: extractorDir });
 
   const targets = [
-    { name: "Fixture.main_theorem", slug: "main_theorem" },
-    { name: "Fixture.sorry_theorem", slug: "sorry_theorem" },
+    {
+      name: "Sqrt2.irrational_sqrt_two",
+      slug: "sqrt2_irrational",
+      projectDir: "../examples",
+    },
+    {
+      name: "Fixture.main_theorem",
+      slug: "main_theorem",
+      projectDir: "../fixtures",
+    },
+    {
+      name: "Fixture.sorry_theorem",
+      slug: "sorry_theorem",
+      projectDir: "../fixtures",
+    },
   ];
   const graphs = new Map();
 
@@ -509,12 +688,16 @@ function main() {
     const out1 = path.join(tmpDir, `${target.slug}-1.json`);
     const out2 = path.join(tmpDir, `${target.slug}-2.json`);
     console.log(`\n[${target.name}] running extractor twice...`);
-    run("lake", ["exe", "leanmaps", "../fixtures", target.name, "--out", out1], {
-      cwd: extractorDir,
-    });
-    run("lake", ["exe", "leanmaps", "../fixtures", target.name, "--out", out2], {
-      cwd: extractorDir,
-    });
+    run(
+      "lake",
+      ["exe", "leanmaps", target.projectDir, target.name, "--with-steps", "--out", out1],
+      { cwd: extractorDir },
+    );
+    run(
+      "lake",
+      ["exe", "leanmaps", target.projectDir, target.name, "--with-steps", "--out", out2],
+      { cwd: extractorDir },
+    );
 
     const bytes1 = readFileSync(out1);
     const bytes2 = readFileSync(out2);
@@ -536,10 +719,32 @@ function main() {
     checkPlumbingSafety(graph, target.name, nodeMap);
     checkBookkeepingPlumbing(graph, target.name, nodeMap);
     checkNodeComprehension(graph, target.name, nodeMap);
+    checkProofSteps(graph, target.name, nodeMap);
     checkTransitiveReachability(graph, target.name);
     console.log("  c. transitive reduction preserves project-local reachability: yes");
     checkClusters(graph, target.name, nodeMap);
     console.log(`  d. all ${graph.clusters.length} cluster boundaries exact: yes`);
+
+    const noStepsOut = path.join(tmpDir, `${target.slug}-no-steps.json`);
+    run(
+      "lake",
+      ["exe", "leanmaps", target.projectDir, target.name, "--no-steps", "--out", noStepsOut],
+      { cwd: extractorDir },
+    );
+    const noStepsGraph = JSON.parse(readFileSync(noStepsOut, "utf8"));
+    assert.equal(
+      noStepsGraph.nodes.some((node) => node.role === "step"),
+      false,
+      `${target.name}: --no-steps must emit declaration-only graph`,
+    );
+    assert.equal(noStepsGraph.schemaVersion, "1.3.0", `${target.name}: --no-steps schemaVersion`);
+    const noStepsValidation = run(
+      "pnpm",
+      ["--dir", "web", "run", "validate-schema", noStepsOut],
+      { cwd: repoRoot },
+    );
+    assert.match(noStepsValidation, /valid:/, `${target.name}: --no-steps schema invalid`);
+    console.log("  h. --no-steps fallback: clean declaration-only graph (schema valid): yes");
     if (target.name === "Fixture.sorry_theorem") {
       checkSorryPropagation(graph, nodeMap);
       console.log("  f. sorryAx / custom axiom landmarks and cluster flags propagate: yes");
@@ -547,7 +752,7 @@ function main() {
   }
 
   printMainSummary(graphs.get("Fixture.main_theorem"));
-  console.log("\nAll Milestone 2 verification checks passed.");
+  console.log("\nAll Milestone 2-5 verification checks passed.");
 }
 
 try {

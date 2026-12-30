@@ -68,10 +68,12 @@ private def enrichNode (target : String) (totalNodes : Nat) (fanInMap : NatMap)
   }
 
 def apply (g : Graph) (di : Dominators.Info) : Graph :=
-  let totalNodes := max 1 g.nodes.size
+  let declarationNodes := g.nodes.filter fun n => n.role != "step"
+  let totalNodes := max 1 declarationNodes.size
   let fanInMap := proofFanInMap g
   let nodes := g.nodes.map fun n =>
-    enrichNode g.target totalNodes fanInMap di n
+    if n.role == "step" then n
+    else enrichNode g.target totalNodes fanInMap di n
   let landmarks := (nodes.filter fun n => n.isLandmark).map fun n => n.id
   {
     g with

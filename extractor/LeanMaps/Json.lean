@@ -50,6 +50,37 @@ private def signaturePartsToJson : SignatureParts → Json
   | .theoremParts p => theoremSignaturePartsToJson p
   | .definitionParts p => definitionSignaturePartsToJson p
 
+private def goalStateToJson (g : GoalState) : Json :=
+  let fields := [
+    ("hypotheses", stringArrayToJson g.hypotheses),
+    ("target", Json.str g.target)
+  ]
+  let fields := match g.caseName? with
+    | some c => fields ++ [("caseName", Json.str c)]
+    | none => fields
+  Json.mkObj fields
+
+private def proofStateToJson (s : ProofState) : Json :=
+  Json.mkObj [
+    ("goals", Json.arr (s.goals.map goalStateToJson))
+  ]
+
+private def hypothesisChangeToJson (c : HypothesisChange) : Json :=
+  Json.mkObj [
+    ("name", Json.str c.name),
+    ("before", Json.str c.before),
+    ("after", Json.str c.after)
+  ]
+
+private def proofStateDiffToJson (d : ProofStateDiff) : Json :=
+  Json.mkObj [
+    ("addedHypotheses", stringArrayToJson d.addedHypotheses),
+    ("removedHypotheses", stringArrayToJson d.removedHypotheses),
+    ("changedHypotheses", Json.arr (d.changedHypotheses.map hypothesisChangeToJson)),
+    ("goalBefore", Json.str d.goalBefore),
+    ("goalAfter", Json.str d.goalAfter)
+  ]
+
 private def nodeToJson (n : Node) : Json :=
   let fields := [
     ("id", Json.str n.id),
@@ -78,6 +109,30 @@ private def nodeToJson (n : Node) : Json :=
     | none => fields
   let fields := match n.signatureParts? with
     | some p => fields ++ [("signatureParts", signaturePartsToJson p)]
+    | none => fields
+  let fields := match n.parentDecl? with
+    | some parent => fields ++ [("parentDecl", Json.str parent)]
+    | none => fields
+  let fields := match n.stepKind? with
+    | some kind => fields ++ [("stepKind", Json.str kind)]
+    | none => fields
+  let fields := match n.stepOrder? with
+    | some order => fields ++ [("stepOrder", Json.num (JsonNumber.fromNat order))]
+    | none => fields
+  let fields := match n.label? with
+    | some label => fields ++ [("label", Json.str label)]
+    | none => fields
+  let fields := match n.stepName? with
+    | some name => fields ++ [("stepName", Json.str name)]
+    | none => fields
+  let fields := match n.stateBefore? with
+    | some s => fields ++ [("stateBefore", proofStateToJson s)]
+    | none => fields
+  let fields := match n.stateAfter? with
+    | some s => fields ++ [("stateAfter", proofStateToJson s)]
+    | none => fields
+  let fields := match n.stateDiff? with
+    | some d => fields ++ [("stateDiff", proofStateDiffToJson d)]
     | none => fields
   Json.mkObj fields
 

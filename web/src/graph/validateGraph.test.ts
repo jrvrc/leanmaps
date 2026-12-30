@@ -70,6 +70,84 @@ describe("local JSON graph validation", () => {
     }
   });
 
+  it("validates L3 step metadata and rejects malformed step payloads", () => {
+    const graph = cloneMain();
+    const nodes = graph.nodes as Array<Record<string, unknown>>;
+    const step = nodes.find((node) => node.role === "step");
+    expect(step).toBeDefined();
+    expect(step && "stateDiff" in step).toBe(true);
+
+    const badKind = cloneMain();
+    const badStep = (badKind.nodes as Array<Record<string, unknown>>).find(
+      (node) => node.role === "step",
+    )!;
+    badStep.stepKind = "bogus";
+    const kindResult = validateGraphJson(badKind);
+    expect(kindResult.ok).toBe(false);
+    if (!kindResult.ok) {
+      expect(kindResult.errors.some((error) => error.includes("stepKind"))).toBe(true);
+    }
+
+    const missingDiff = cloneMain();
+    const missingStep = (missingDiff.nodes as Array<Record<string, unknown>>).find(
+      (node) => node.role === "step",
+    )!;
+    delete missingStep.stateDiff;
+    const missingResult = validateGraphJson(missingDiff);
+    expect(missingResult.ok).toBe(false);
+
+    const badGoal = cloneMain();
+    const badGoalStep = (badGoal.nodes as Array<Record<string, unknown>>).find(
+      (node) => node.role === "step",
+    )!;
+    (badGoalStep.stateDiff as Record<string, unknown>).goalBefore = "";
+    const goalResult = validateGraphJson(badGoal);
+    expect(goalResult.ok).toBe(false);
+  });
+
+  it("accepts older declaration-only v1.1/v1.2 graphs without step fields", () => {
+    const current = cloneMain();
+    const nodes = (current.nodes as Array<Record<string, unknown>>).filter(
+      (node) => node.role !== "step",
+    );
+    for (const node of nodes) {
+      delete node.parentDecl;
+      delete node.stepKind;
+      delete node.stepOrder;
+      delete node.label;
+      delete node.stepName;
+      delete node.stateBefore;
+      delete node.stateAfter;
+      delete node.stateDiff;
+    }
+    const clusters = (current.clusters as Array<Record<string, unknown>>).map((cluster) => {
+      const memberIds = (cluster.memberIds as string[]).filter((id) => !id.includes("#step:"));
+      const memberSet = new Set(memberIds);
+      const boundaryEdges = (cluster.boundaryEdges as Array<Record<string, unknown>>).filter(
+        (edge) => memberSet.has(edge.from as string) || memberSet.has(edge.to as string),
+      );
+      return { ...cluster, memberIds, boundaryEdges };
+    });
+    for (const version of ["1.1.0", "1.2.0"] as const) {
+      const legacy = { ...current, schemaVersion: version, nodes, clusters };
+      const result = validateGraphJson(legacy);
+      expect(result.ok, `schemaVersion ${version}`).toBe(true);
+    }
+    // v1.1 nodes may omit comprehension metadata entirely.
+    const v11 = {
+      ...current,
+      schemaVersion: "1.1.0",
+      nodes: nodes.map((node) => {
+        const copy = { ...node };
+        delete copy.sourceSnippet;
+        delete copy.signatureParts;
+        return copy;
+      }),
+      clusters,
+    };
+    expect(validateGraphJson(v11).ok).toBe(true);
+  });
+
   it("reports invalid JSON text clearly", () => {
     const result = parseGraphJson("{not json");
     expect(result.ok).toBe(false);

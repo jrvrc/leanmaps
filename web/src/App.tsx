@@ -27,21 +27,22 @@ interface CustomGraph {
 }
 
 export default function App() {
-  const [graphKey, setGraphKey] = useState<GraphKey>("main_theorem");
+  const [graphKey, setGraphKey] = useState<GraphKey>("sqrt2_irrational");
   const [customGraph, setCustomGraph] = useState<CustomGraph | null>(null);
   const [customRevision, setCustomRevision] = useState(0);
 
   const resolvedGraph: Graph =
     graphKey === "custom" && customGraph
       ? customGraph.graph
-      : BUNDLED_GRAPHS[graphKey === "custom" ? "main_theorem" : graphKey];
+      : BUNDLED_GRAPHS[graphKey === "custom" ? "sqrt2_irrational" : graphKey];
 
   const [layer, setLayer] = useState<LayerMode>("proof");
   const [showPlumbing, setShowPlumbing] = useState(false);
   const [showTransitive, setShowTransitive] = useState(false);
   const [showExternal, setShowExternal] = useState(false);
+  const [showSteps, setShowSteps] = useState(false);
   const [expandedClusterIds, setExpandedClusterIds] = useState<string[]>(() =>
-    collapseToL1ExpandedClusterIds(BUNDLED_GRAPHS.main_theorem),
+    collapseToL1ExpandedClusterIds(BUNDLED_GRAPHS.sqrt2_irrational),
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(true);
@@ -58,9 +59,18 @@ export default function App() {
         showPlumbing,
         showTransitive,
         showExternal,
+        showSteps,
         expandedClusterIds,
       }),
-    [resolvedGraph, layer, showPlumbing, showTransitive, showExternal, expandedClusterIds],
+    [
+      resolvedGraph,
+      layer,
+      showPlumbing,
+      showTransitive,
+      showExternal,
+      showSteps,
+      expandedClusterIds,
+    ],
   );
 
   const graphOptions = useMemo<GraphOption[]>(
@@ -162,10 +172,15 @@ export default function App() {
     setSelectedId(null);
   }, [resolvedGraph]);
 
-  const handleNavigate = useCallback((id: string) => {
-    setSelectedId(id);
-    canvasRef.current?.focusNode(id);
-  }, []);
+  const handleNavigate = useCallback(
+    (id: string) => {
+      const targetNode = resolvedGraph.nodes.find((node) => node.id === id);
+      if (targetNode?.role === "step") setShowSteps(true);
+      setSelectedId(id);
+      canvasRef.current?.focusNode(id);
+    },
+    [resolvedGraph],
+  );
 
   const handleTraceModeChange = useCallback(
     (next: boolean) => {
@@ -208,6 +223,8 @@ export default function App() {
         onShowTransitiveChange={setShowTransitive}
         showExternal={showExternal}
         onShowExternalChange={setShowExternal}
+        showSteps={showSteps}
+        onShowStepsChange={setShowSteps}
         projected={projected}
         onExpandAll={handleExpandAll}
         onCollapseToL1={handleCollapseToL1}

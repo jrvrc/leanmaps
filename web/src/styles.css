@@ -2449,3 +2449,219 @@ body,
 .edge-kind-dot.kind-type {
   background: #0f7a6d;
 }
+
+/* ---------- Milestone 5: L3 proof steps & proof-state diffs ---------- */
+
+.role-step,
+.role-chip.role-step {
+  color: #4338ca;
+}
+
+.role-chip.role-step {
+  background: #eef2ff;
+  border-color: #c7d2fe;
+}
+
+.role-dot.role-step {
+  background: #6366f1;
+}
+
+.legend-swatch.role-step {
+  background: #6366f1;
+}
+
+.step-node {
+  border-style: dashed;
+  border-color: #818cf8;
+  background: linear-gradient(180deg, #f8faff 0%, #eef2ff 100%);
+}
+
+.step-node .lean-node-name {
+  font-size: 10.5px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.step-node .step-node-target {
+  color: #3730a3;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9.6px;
+}
+
+.step-chip-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #e0e7ff;
+  color: #3730a3;
+  font-size: 9px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.step-kind-dot {
+  background: #6366f1;
+}
+
+.chip-step-kind {
+  background: #eef2ff;
+  border-color: #c7d2fe;
+  color: #3730a3;
+  font-size: 9.6px;
+  font-weight: 700;
+}
+
+.chip-step-order,
+.chip-step-name {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #475569;
+  font-size: 9.6px;
+  font-weight: 700;
+}
+
+.proof-steps-section {
+  border-left: 3px solid #6366f1;
+}
+
+.step-diff {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.step-diff-goals {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 5px;
+  align-items: stretch;
+}
+
+.step-diff-goal-card {
+  min-width: 0;
+  border-radius: 7px;
+  border: 1px solid #dbe3ef;
+  background: #f8fafc;
+  padding: 5px 6px;
+}
+
+.step-diff-goal-label,
+.step-diff-section-title {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #64748b;
+  margin-bottom: 3px;
+}
+
+.step-diff-goal-text {
+  margin: 0;
+  color: #0f172a;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9.7px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.step-diff-goal-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #94a3b8;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.step-diff-goal-arrow.is-changed {
+  color: #4f46e5;
+}
+
+.step-diff-hyp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.step-diff-hyp {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid #dbe3ef;
+  font-size: 9.8px;
+  line-height: 1.4;
+}
+
+.step-diff-hyp code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.step-diff-sign {
+  font-weight: 900;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.step-diff-hyp.diff-added {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #065f46;
+}
+
+.step-diff-hyp.diff-removed {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.step-diff-hyp.diff-changed {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+
+.step-diff-changed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  align-items: center;
+}
+
+.diff-changed-before {
+  text-decoration: line-through;
+  opacity: 0.75;
+}
+
+.diff-changed-after {
+  font-weight: 700;
+}
+
+.step-diff-state-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.step-diff-state {
+  margin: 0 0 5px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  border: 1px solid #dbe3ef;
+  background: #f8fafc;
+  color: #0f172a;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9.5px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

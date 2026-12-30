@@ -7,6 +7,7 @@ const ROLES: { className: string; label: string }[] = [
   { className: "role-instance", label: "Instance" },
   { className: "role-plumbing", label: "Plumbing" },
   { className: "role-external", label: "External" },
+  { className: "role-step", label: "L3 proof step" },
   { className: "role-sorry", label: "sorry / sorryAx" },
   { className: "role-axiom", label: "Non-std axiom" },
 ];

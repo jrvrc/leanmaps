@@ -24,6 +24,7 @@ const ROLE_NOUNS: Record<NodeRole, string> = {
   plumbing: "plumbing helper",
   external: "external declaration",
   local: "declaration",
+  step: "proof step",
 };
 
 function capitalizeFirst(text: string): string {

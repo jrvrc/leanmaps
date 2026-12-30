@@ -45,6 +45,44 @@ export function DeclarationNode({ data, selected }: NodeProps<LeanFlowNode>) {
     ? `${node.source.file}:${node.source.startLine}`
     : node.module || node.role;
 
+  if (projected.isStep) {
+    return (
+      <div
+        className={[
+          "lean-node",
+          "step-node",
+          roleClass,
+          `zoom-${detail}`,
+          isSelected ? "is-selected" : "",
+          dimmed ? "is-dimmed" : "",
+          traceTone ? `trace-${traceTone}` : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+        title={tooltip}
+      >
+        <Handle id="in" type="target" position={Position.Left} className="node-handle" />
+        <Handle id="out" type="source" position={Position.Right} className="node-handle" />
+        <div className="lean-node-topline">
+          <span className={`role-chip ${roleClass}`}>step</span>
+          <span className="chip chip-step-kind">{node.stepKind ?? "tactic"}</span>
+          <span className="prominence-chip">#{node.stepOrder ?? 0}</span>
+        </div>
+        <div className="lean-node-name step-node-label" title={node.label ?? node.name}>
+          {node.label ?? node.name}
+        </div>
+        <div className="node-statement-preview step-node-target" title={node.stateDiff?.goalAfter}>
+          {node.stateDiff ? `⊢ ${node.stateDiff.goalAfter}` : statementPreview(node.statement)}
+        </div>
+        <div className="lean-node-footer">
+          <span className="node-module" title={node.parentDecl}>
+            {node.parentDecl ? node.parentDecl.split(".").pop() : node.module}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className={[

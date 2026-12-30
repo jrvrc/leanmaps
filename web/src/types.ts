@@ -1,4 +1,4 @@
-// TypeScript mirror of schema/graph.schema.json (schemaVersion 1.2.0).
+// TypeScript mirror of schema/graph.schema.json (extractor emits 1.3.0; older 1.1/1.2 declaration-only JSON is accepted).
 
 export type NodeRole =
   | "theorem"
@@ -10,7 +10,8 @@ export type NodeRole =
   | "instance"
   | "plumbing"
   | "external"
-  | "local";
+  | "local"
+  | "step";
 
 export type DeclarationKind =
   | "theorem"
@@ -20,7 +21,8 @@ export type DeclarationKind =
   | "constructor"
   | "recursor"
   | "opaque"
-  | "quotient";
+  | "quotient"
+  | "step";
 
 export interface SourceSpan {
   file: string;
@@ -55,6 +57,40 @@ export interface DefinitionSignatureParts {
 
 export type SignatureParts = TheoremSignatureParts | DefinitionSignatureParts;
 
+export interface GoalState {
+  caseName?: string;
+  hypotheses: string[];
+  target: string;
+}
+
+export interface ProofState {
+  goals: GoalState[];
+}
+
+export interface HypothesisChange {
+  name: string;
+  before: string;
+  after: string;
+}
+
+export interface ProofStateDiff {
+  addedHypotheses: string[];
+  removedHypotheses: string[];
+  changedHypotheses: HypothesisChange[];
+  goalBefore: string;
+  goalAfter: string;
+}
+
+export type StepKind =
+  | "have"
+  | "let"
+  | "induction"
+  | "cases"
+  | "match"
+  | "calc"
+  | "branch"
+  | "tactic";
+
 export interface GraphNode {
   id: string;
   name: string;
@@ -75,6 +111,14 @@ export interface GraphNode {
   prominence: number;
   prominenceBreakdown: ProminenceBreakdown;
   isLandmark: boolean;
+  parentDecl?: string;
+  stepKind?: StepKind;
+  stepOrder?: number;
+  label?: string;
+  stepName?: string;
+  stateBefore?: ProofState;
+  stateAfter?: ProofState;
+  stateDiff?: ProofStateDiff;
 }
 
 export interface GraphEdge {
@@ -119,7 +163,7 @@ export interface GraphMeta {
 }
 
 export interface Graph {
-  schemaVersion: "1.2.0";
+  schemaVersion: "1.1.0" | "1.2.0" | "1.3.0";
   generator: "leanmaps-extractor";
   target: string;
   nodes: GraphNode[];

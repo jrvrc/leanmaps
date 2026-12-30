@@ -9,27 +9,32 @@ structure CliArgs where
   projectRoot : System.FilePath
   theoremName : String
   out?        : Option System.FilePath
+  withSteps   : Bool
+
+def version : String := "0.1.0"
 
 def usage : String :=
-  "usage: leanmaps <project-root> <TheoremName> [--out <file>]"
+  "usage: leanmaps <project-root> <TheoremName> [--out <file>] [--with-steps|--no-steps]\n       leanmaps --version"
 
 private def parseArgs (args : List String) : Except String CliArgs :=
-  let rec loop (pos : List String) (out? : Option System.FilePath) :
+  let rec loop (pos : List String) (out? : Option System.FilePath) (withSteps : Bool) :
       List String → Except String CliArgs
     | [] =>
       match pos.reverse, out? with
       | [root, thm], none =>
-        .ok { projectRoot := root, theoremName := thm, out? := none }
+        .ok { projectRoot := root, theoremName := thm, out? := none, withSteps := withSteps }
       | [root, thm], some out =>
-        .ok { projectRoot := root, theoremName := thm, out? := some out }
+        .ok { projectRoot := root, theoremName := thm, out? := some out, withSteps := withSteps }
       | _, _ => .error usage
     | "--out" :: rest =>
       match rest with
-      | out :: rest' => loop pos (some out) rest'
+      | out :: rest' => loop pos (some out) withSteps rest'
       | [] => .error "--out requires a file path"
+    | "--with-steps" :: rest => loop pos out? true rest
+    | "--no-steps" :: rest => loop pos out? false rest
     | "--help" :: _ | "-h" :: _ => .error usage
-    | arg :: rest => loop (arg :: pos) out? rest
-  loop [] none args
+    | arg :: rest => loop (arg :: pos) out? withSteps rest
+  loop [] none true args
 
 private def stringToName (s : String) : Name :=
   s.splitOn "." |>.foldl (fun n part =>
@@ -92,6 +97,9 @@ open LeanMapsCLI
 
 unsafe def main (args : List String) : IO UInt32 := do
   try
+    if args.any (fun arg => arg == "--version" || arg == "-V") then
+      IO.println s!"leanmaps {version}"
+      return 0
     let cli ← match parseArgs args with
       | .ok a => pure a
       | .error msg =>
@@ -116,6 +124,10 @@ unsafe def main (args : List String) : IO UInt32 := do
       | .error e => throw <| IO.userError e
     let toolchain ← readToolchain root
     let graph ← finalizeGraph env raw root moduleNames toolchain
+    let graph ← if cli.withSteps then
+      Lean.enableInitializersExecution
+      InfoSteps.attachSteps graph root
+    else pure graph
     let graph := Analysis.analyze graph
     let json := (graphToJson graph).pretty ++ "\n"
     match cli.out? with

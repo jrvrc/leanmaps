@@ -18,6 +18,8 @@ interface ToolbarProps {
   onShowTransitiveChange: (value: boolean) => void;
   showExternal: boolean;
   onShowExternalChange: (value: boolean) => void;
+  showSteps: boolean;
+  onShowStepsChange: (value: boolean) => void;
   projected: ProjectedGraph;
   onExpandAll: () => void;
   onCollapseToL1: () => void;
@@ -48,6 +50,8 @@ export function Toolbar({
   onShowTransitiveChange,
   showExternal,
   onShowExternalChange,
+  showSteps,
+  onShowStepsChange,
   projected,
   onExpandAll,
   onCollapseToL1,
@@ -162,6 +166,20 @@ export function Toolbar({
 
           <button
             type="button"
+            className={`toggle-pill step-pill ${showSteps ? "is-active" : ""}`}
+            aria-pressed={showSteps}
+            title="Show L3 internal proof steps (have/let/induction/cases/calc/tactic) inside their owning declaration's cluster"
+            onClick={() => onShowStepsChange(!showSteps)}
+          >
+            <span className={`pill-dot ${showSteps ? "on" : ""}`} />
+            L3 Steps
+            <span className={`count-pill ${stats.totalStepCount === 0 ? "muted" : ""}`}>
+              {showSteps ? stats.renderedStepCount : stats.totalStepCount}
+            </span>
+          </button>
+
+          <button
+            type="button"
             className={`toggle-pill trace-pill ${traceMode ? "is-active" : ""}`}
             aria-pressed={traceMode}
             title="Trace mode: click one node for cones, or two nodes for a shortest dependency path (Shift-click works anytime)"
@@ -214,8 +232,11 @@ export function Toolbar({
 
       <div className="toolbar-stats">
         <span>
-          {stats.renderedDeclarationNodes} declarations · {stats.collapsedClusterNodes} chapters ·{" "}
-          {stats.projectedEdgeCount} edges
+          {stats.renderedDeclarationNodes} declarations
+          {stats.totalStepCount > 0
+            ? ` · ${stats.renderedStepCount}/${stats.totalStepCount} steps`
+            : ""}{" "}
+          · {stats.collapsedClusterNodes} chapters · {stats.projectedEdgeCount} edges
         </span>
         {stats.bundledEdgeCount > 0 ? (
           <span className="stat-accent">{stats.bundledEdgeCount} bundled</span>

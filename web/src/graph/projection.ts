@@ -8,6 +8,8 @@ export interface ProjectionOptions {
   showPlumbing: boolean;
   showTransitive: boolean;
   showExternal: boolean;
+  /** Show L3 internal proof-step nodes inside their owning declaration's cluster. */
+  showSteps?: boolean;
   expandedClusterIds: Iterable<string> | ReadonlySet<string>;
 }
 
@@ -17,6 +19,7 @@ export interface ProjectedDeclarationNode {
   parentContainerId: string | null;
   node: GraphNode;
   isTarget: boolean;
+  isStep: boolean;
   containsSorry: boolean;
   containsNonStandardAxiom: boolean;
 }
@@ -76,6 +79,9 @@ export interface ProjectionStats {
   totalPlumbingCount: number;
   foldedPlumbingCount: number;
   hiddenExternalCount: number;
+  totalStepCount: number;
+  renderedStepCount: number;
+  hiddenStepCount: number;
   projectedEdgeCount: number;
   bundledEdgeCount: number;
   representedOriginalEdgeCount: number;
@@ -91,6 +97,7 @@ export interface ProjectedGraph {
   showPlumbing: boolean;
   showTransitive: boolean;
   showExternal: boolean;
+  showSteps: boolean;
   expandedClusterIds: string[];
   containers: ProjectedContainer[];
   nodes: ProjectedNode[];
@@ -127,7 +134,9 @@ export function isProtectedNode(graph: Graph, node: GraphNode): boolean {
 export function isNodeVisible(graph: Graph, node: GraphNode, options: {
   showPlumbing: boolean;
   showExternal: boolean;
+  showSteps?: boolean;
 }): boolean {
+  if (node.role === "step") return options.showSteps === true;
   if (isProtectedNode(graph, node)) return true;
   if (node.isPlumbing || node.role === "plumbing") return options.showPlumbing;
   if (node.role === "external") return options.showExternal;
@@ -239,6 +248,7 @@ export function projectGraph(options: ProjectionOptions): ProjectedGraph {
     showTransitive,
     showExternal,
   } = options;
+  const showSteps = options.showSteps === true;
   const expandedSet = normalizeExpanded(options.expandedClusterIds);
 
   const nodeMap = new Map<string, GraphNode>();
@@ -280,11 +290,16 @@ export function projectGraph(options: ProjectionOptions): ProjectedGraph {
   const hiddenByPlumbing: GraphNode[] = [];
   const hiddenExternal: GraphNode[] = [];
   let totalPlumbingCount = 0;
+  let totalStepCount = 0;
+  let hiddenStepCount = 0;
   for (const node of graph.nodes) {
     if (node.isPlumbing || node.role === "plumbing") totalPlumbingCount += 1;
-    const visible = isNodeVisible(graph, node, { showPlumbing, showExternal });
+    if (node.role === "step") totalStepCount += 1;
+    const visible = isNodeVisible(graph, node, { showPlumbing, showExternal, showSteps });
     if (visible) {
       visibleNodeIds.add(node.id);
+    } else if (node.role === "step") {
+      hiddenStepCount += 1;
     } else if (node.isPlumbing || node.role === "plumbing") {
       hiddenByPlumbing.push(node);
     } else if (node.role === "external") {
@@ -304,6 +319,7 @@ export function projectGraph(options: ProjectionOptions): ProjectedGraph {
       parentContainerId,
       node,
       isTarget: node.id === graph.target || node.name === graph.target,
+      isStep: node.role === "step",
       containsSorry:
         node.hasSorry || node.role === "sorry" || node.name === "sorryAx" || node.id === "sorryAx",
       containsNonStandardAxiom: node.nonStandardAxioms.length > 0,
@@ -436,10 +452,14 @@ export function projectGraph(options: ProjectionOptions): ProjectedGraph {
     representativeByNodeId[node.id] = representative.get(node.id) ?? null;
   }
 
-  const renderedDeclarationNodes = projectedNodes.filter(
-    (node) => node.kind === "declaration",
+  const renderedStepCount = projectedNodes.filter(
+    (node) => node.kind === "declaration" && node.isStep,
   ).length;
-  const collapsedClusterNodes = projectedNodes.length - renderedDeclarationNodes;
+  const renderedDeclarationNodes = projectedNodes.filter(
+    (node) => node.kind === "declaration" && !node.isStep,
+  ).length;
+  const collapsedClusterNodes =
+    projectedNodes.length - renderedDeclarationNodes - renderedStepCount;
   const representedOriginalEdgeCount = projectedEdges.reduce(
     (sum, edge) => sum + edge.count,
     0,
@@ -461,6 +481,7 @@ export function projectGraph(options: ProjectionOptions): ProjectedGraph {
     showPlumbing,
     showTransitive,
     showExternal,
+    showSteps,
     expandedClusterIds: [...expandedSet].sort(compareStrings),
     containers,
     nodes: projectedNodes,
@@ -475,6 +496,9 @@ export function projectGraph(options: ProjectionOptions): ProjectedGraph {
       totalPlumbingCount,
       foldedPlumbingCount: showPlumbing ? 0 : hiddenByPlumbing.length,
       hiddenExternalCount: hiddenExternal.length,
+      totalStepCount,
+      renderedStepCount,
+      hiddenStepCount,
       projectedEdgeCount: projectedEdges.length,
       bundledEdgeCount: projectedEdges.filter((edge) => edge.count > 1).length,
       representedOriginalEdgeCount,

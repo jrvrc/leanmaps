@@ -4,6 +4,7 @@ import type { ProjectedGraph } from "../graph/projection";
 export const TARGET_NODE_SIZE = { width: 288, height: 128 } as const;
 export const DECLARATION_NODE_SIZE = { width: 256, height: 112 } as const;
 export const CLUSTER_SUMMARY_SIZE = { width: 260, height: 132 } as const;
+export const STEP_NODE_SIZE = { width: 226, height: 92 } as const;
 export const CLUSTER_HEADER_HEIGHT = 58;
 
 const ROOT_ID = "__leanmaps_root__";
@@ -61,6 +62,7 @@ function nodeSize(node: ProjectedGraph["nodes"][number]): {
   height: number;
 } {
   if (node.kind === "cluster-summary") return CLUSTER_SUMMARY_SIZE;
+  if (node.isStep) return STEP_NODE_SIZE;
   if (node.isTarget) return TARGET_NODE_SIZE;
   return DECLARATION_NODE_SIZE;
 }

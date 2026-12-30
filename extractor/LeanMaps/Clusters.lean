@@ -68,11 +68,29 @@ Its members are exactly the nodes it dominates; singleton nodes remain L2
 individual nodes. Coverage flags are derived from members, so they propagate
 to every ancestor cluster automatically.
 -/
+private def sortedMembers (xs : Array String) : Array String :=
+  xs.qsort (fun a b => a < b) |>.foldl (init := #[]) fun acc x =>
+    match acc.back? with
+    | some last => if last == x then acc else acc.push x
+    | none => acc.push x
+
 def build (g : Graph) (di : Dominators.Info) : Array Cluster :=
-  let roots := di.reachable.filter fun r => Dominators.subtreeSize di r >= 2
-  let rootSet := roots.foldl (init := ({} : BoolMap)) fun s r => s.insert r true
   let nodeMap := g.nodes.foldl (init := ({} : Std.TreeMap String Node)) fun m n =>
     m.insert n.id n
+  let stepNodes := g.nodes.filter fun n => n.role == "step"
+  let stepParentMap : StringArrayMap :=
+    stepNodes.foldl (init := ({} : StringArrayMap)) fun m n =>
+      match n.parentDecl? with
+      | some parent => m.insert parent ((m.get? parent |>.getD #[]).push n.id)
+      | none => m
+  let hasSteps (id : String) : Bool :=
+    match stepParentMap.get? id with
+    | some xs => !xs.isEmpty
+    | none => false
+  let bases := di.reachable.filter fun r =>
+    Dominators.subtreeSize di r >= 2 || hasSteps r
+  let roots := bases.qsort (fun a b => a < b)
+  let rootSet := roots.foldl (init := ({} : BoolMap)) fun s r => s.insert r true
   let parents : OptionStringMap := roots.foldl (init := ({} : OptionStringMap)) fun m r =>
     m.insert r (nearestClusterAncestor di rootSet r)
   let childrenRaw : StringArrayMap := roots.foldl (init := ({} : StringArrayMap)) fun m r =>
@@ -84,7 +102,15 @@ def build (g : Graph) (di : Dominators.Info) : Array Cluster :=
   let children := childrenRaw.foldl (init := ({} : StringArrayMap)) fun acc k xs =>
     acc.insert k (xs.qsort (fun a b => a < b))
   roots.map fun rootId =>
-    let members := Dominators.subtreeIds di rootId
+    let baseMembers := Dominators.subtreeIds di rootId
+    let baseSet := baseMembers.foldl (init := ({} : BoolMap)) fun s id => s.insert id true
+    let ownedSteps := g.nodes.filterMap fun n =>
+      if n.role == "step" then
+        match n.parentDecl? with
+        | some parent => if baseSet.contains parent then some n.id else none
+        | none => none
+      else none
+    let members := sortedMembers (baseMembers ++ ownedSteps)
     let memberSet := members.foldl (init := ({} : BoolMap)) fun s id => s.insert id true
     let boundary := buildBoundary g memberSet
     let (containsSorry, containsNonStandardAxiom) := nodeMemberFlags nodeMap members

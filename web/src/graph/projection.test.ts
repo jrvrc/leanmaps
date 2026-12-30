@@ -51,9 +51,14 @@ describe("graph projection", () => {
     expect(summaryIds).toContain("cluster:Fixture.twice_succ_eq");
     expect(summaryIds).toContain("cluster:Fixture.twice_zero");
 
-    // Every visible declaration belongs to a rendered declaration or summary.
+    // Every declaration belongs to a rendered declaration or summary; hidden L3 steps
+    // are intentionally absent unless showSteps is enabled.
     for (const node of graph.nodes) {
-      expect(projected.representativeByNodeId[node.id]).not.toBeNull();
+      if (node.role === "step") {
+        expect(projected.representativeByNodeId[node.id]).toBeNull();
+      } else {
+        expect(projected.representativeByNodeId[node.id]).not.toBeNull();
+      }
     }
 
     const expectedGroups = new Map<string, { from: string; to: string; kind: string; ids: string[] }>();
@@ -233,6 +238,58 @@ describe("graph projection", () => {
       expect(targetNode.containsNonStandardAxiom).toBe(true);
     }
     expect(projected.representativeByNodeId["sorryAx"]).toBe("sorryAx");
+  });
+
+  it("e. L3 step visibility toggle renders steps inside the owning declaration's cluster", () => {
+    const graph = BUNDLED_GRAPHS.main_theorem;
+    const stepNodes = graph.nodes.filter((node) => node.role === "step");
+    expect(stepNodes.length).toBeGreaterThan(0);
+
+    const hidden = project(graph, { showSteps: false });
+    expect(
+      hidden.nodes.some((node) => node.kind === "declaration" && node.isStep),
+    ).toBe(false);
+    expect(hidden.stats.totalStepCount).toBe(stepNodes.length);
+    expect(hidden.stats.hiddenStepCount).toBe(stepNodes.length);
+    expect(hidden.stats.renderedStepCount).toBe(0);
+
+    const shown = project(graph, { showSteps: true });
+    const shownSteps = shown.nodes.filter(
+      (node): node is Extract<typeof node, { kind: "declaration" }> =>
+        node.kind === "declaration" && node.isStep,
+    );
+    expect(shownSteps).toHaveLength(stepNodes.length);
+    expect(shown.stats.renderedStepCount).toBe(stepNodes.length);
+    expect(shown.stats.hiddenStepCount).toBe(0);
+    for (const step of shownSteps) {
+      expect(step.parentContainerId).toBe(`cluster:${step.node.parentDecl}`);
+      expect(step.node.parentDecl).toBeTruthy();
+      expect(step.node.stepKind).toBeTruthy();
+    }
+
+    const collapsed = project(graph, { showSteps: true, expandedClusterIds: [] });
+    expect(
+      collapsed.nodes.some((node) => node.kind === "declaration" && node.isStep),
+    ).toBe(false);
+    const summary = collapsed.nodes.find((node) => node.id === "cluster:Fixture.main_theorem");
+    expect(summary?.kind).toBe("cluster-summary");
+
+    // Backward compatibility: declaration-only graph has zero steps and never crashes.
+    const declarationOnly: Graph = {
+      ...graph,
+      schemaVersion: "1.2.0",
+      nodes: graph.nodes.filter((node) => node.role !== "step"),
+      clusters: graph.clusters.map((cluster) => ({
+        ...cluster,
+        memberIds: cluster.memberIds.filter((id) => !id.includes("#step:")),
+      })),
+    };
+    const legacy = project(declarationOnly, { showSteps: true });
+    expect(legacy.stats.totalStepCount).toBe(0);
+    expect(legacy.stats.renderedStepCount).toBe(0);
+    expect(
+      legacy.nodes.some((node) => node.kind === "declaration" && node.isStep),
+    ).toBe(false);
   });
 
   it("toggleClusterExpansion collapses descendants and re-expands children collapsed", () => {

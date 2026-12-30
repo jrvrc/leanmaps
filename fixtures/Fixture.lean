@@ -31,6 +31,13 @@ def natLabel : Nat := Labeled.label Nat
 theorem add_zero_left (n : Nat) : 0 + n = n :=
   Nat.zero_add n
 
+/-- An induction proof with explicit zero/succ branches for L3 step extraction. -/
+theorem add_zero_left_ind (n : Nat) : 0 + n = n := by
+  induction n with
+  | zero => rfl
+  | succ k ih =>
+    rw [Nat.add_succ, ih]
+
 theorem add_zero_right (n : Nat) : n + 0 = n :=
   Nat.add_zero n
 
@@ -93,7 +100,8 @@ theorem main_theorem (n : Nat) :
   have hone : twice 1 = 2 := twice_one
   have hzero : twice 0 = 0 := twice_zero
   have hlabel : natLabel = 7 := natLabel_eq
-  rw [hquad, hshift, hsucc, hone, hzero, hlabel]
+  have hleft : 0 + 7 = 7 := add_zero_left_ind 7
+  rw [hquad, hshift, hsucc, hone, hzero, hlabel, hleft]
 
 /-- A custom axiom, used by the intentionally incomplete theorem below. -/
 axiom shift_eq_axiom (n : Nat) : shift n = n + 1

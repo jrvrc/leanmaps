@@ -8,6 +8,7 @@ import { summarizeNode } from "../graph/roleSummary";
 import { toSignatureView } from "../graph/signatureFormat";
 import { ROLE_CLASS, ROLE_LABELS } from "../theme";
 import type { Cluster, Graph, GraphNode } from "../types";
+import { ProofStateDiff } from "./ProofStateDiff";
 
 interface InspectorProps {
   graph: Graph;
@@ -277,6 +278,9 @@ function DeclarationInspector({
   const incoming = projected.edges.filter((edge) => edge.to === selectedId);
   const signature = toSignatureView(node.signatureParts);
   const chapterRoot = graph.clusters.find((cluster) => cluster.rootId === node.id) ?? null;
+  const childSteps = graph.nodes
+    .filter((candidate) => candidate.role === "step" && candidate.parentDecl === node.id)
+    .sort((a, b) => (a.stepOrder ?? 0) - (b.stepOrder ?? 0) || (a.id < b.id ? -1 : 1));
   const roleSummary = summarizeNode(
     node,
     {
@@ -330,6 +334,33 @@ function DeclarationInspector({
             <summary>Source excerpt</summary>
             <pre className="source-snippet source-snippet-muted">{node.sourceSnippet}</pre>
           </details>
+        </section>
+      ) : null}
+
+      {childSteps.length > 0 ? (
+        <section className="inspector-section proof-steps-section">
+          <h3 className="inspector-heading">
+            Proof steps (L3) <span className="heading-count">{childSteps.length}</span>
+          </h3>
+          <div className="section-hint">
+            Internal InfoTree steps extracted for this declaration. Click a chip to open its
+            before/after proof-state diff.
+          </div>
+          <div className="neighbor-chip-row">
+            {childSteps.map((step) => (
+              <button
+                key={step.id}
+                type="button"
+                className="neighbor-chip step-chip"
+                title={`Step ${(step.stepOrder ?? 0) + 1}: ${step.label ?? step.name}`}
+                onClick={() => onNavigate(step.id)}
+              >
+                <span className="step-chip-index">{(step.stepOrder ?? 0) + 1}</span>
+                <span className="edge-kind-dot step-kind-dot" aria-hidden="true" />
+                <span className="neighbor-chip-label">{step.label ?? step.name}</span>
+              </button>
+            ))}
+          </div>
         </section>
       ) : null}
 
@@ -416,6 +447,122 @@ function DeclarationInspector({
         projected={projected}
         onNavigate={onNavigate}
       />
+    </>
+  );
+}
+
+function StepInspector({
+  graph,
+  node,
+  onNavigate,
+}: {
+  graph: Graph;
+  node: GraphNode;
+  onNavigate: (id: string) => void;
+}) {
+  const parent = node.parentDecl
+    ? graph.nodes.find((candidate) => candidate.id === node.parentDecl) ?? null
+    : null;
+  const siblings = graph.nodes
+    .filter(
+      (candidate) =>
+        candidate.role === "step" &&
+        candidate.parentDecl === node.parentDecl &&
+        candidate.id !== node.id,
+    )
+    .sort((a, b) => (a.stepOrder ?? 0) - (b.stepOrder ?? 0) || (a.id < b.id ? -1 : 1));
+  return (
+    <>
+      <div className="inspector-header">
+        <div className="inspector-chips">
+          <span className={`role-chip ${ROLE_CLASS.step}`}>{ROLE_LABELS.step}</span>
+          <span className="chip chip-step-kind">{node.stepKind ?? "tactic"}</span>
+          <span className="chip chip-step-order">L3 · #{node.stepOrder ?? 0}</span>
+          {node.stepName ? (
+            <span className="chip chip-step-name">{node.stepName}</span>
+          ) : null}
+        </div>
+        <div className="inspector-name">{node.label ?? node.name}</div>
+        <div className="inspector-subname">
+          {node.parentDecl ?? "unknown declaration"} · {nodeSource(node)}
+        </div>
+        <div className="role-summary">
+          Proof step ({node.stepKind ?? "tactic"}) #{node.stepOrder ?? 0}
+          {node.stepName ? ` named ${node.stepName}` : ""} inside{" "}
+          {node.parentDecl ?? "its declaration"}
+        </div>
+      </div>
+
+      <section className="inspector-section">
+        <h3 className="inspector-heading">Tactic / step</h3>
+        <pre className="statement-block">{node.statement || node.label || "(empty step)"}</pre>
+        {node.sourceSnippet ? (
+          <details className="statement-details" open>
+            <summary>Source excerpt</summary>
+            <pre className="source-snippet source-snippet-muted">{node.sourceSnippet}</pre>
+          </details>
+        ) : null}
+      </section>
+
+      <section className="inspector-section signature-section">
+        <h3 className="inspector-heading">Proof-state diff</h3>
+        <ProofStateDiff node={node} />
+      </section>
+
+      <section className="inspector-section">
+        <h3 className="inspector-heading">Declaration</h3>
+        <dl className="meta-grid">
+          <dt>stepKind</dt>
+          <dd>{node.stepKind ?? "tactic"}</dd>
+          <dt>stepOrder</dt>
+          <dd>{node.stepOrder ?? 0}</dd>
+          <dt>parent</dt>
+          <dd className="mono">{node.parentDecl ?? "—"}</dd>
+          <dt>module</dt>
+          <dd>{node.module}</dd>
+          <dt>source</dt>
+          <dd className="mono">{nodeSource(node)}</dd>
+          {node.source ? (
+            <>
+              <dt>span</dt>
+              <dd className="mono">
+                {node.source.endLine}:{node.source.endColumn}
+              </dd>
+            </>
+          ) : null}
+        </dl>
+      </section>
+
+      {parent || siblings.length > 0 ? (
+        <section className="inspector-section">
+          <h3 className="inspector-heading">Jump</h3>
+          <div className="neighbor-chip-row">
+            {parent ? (
+              <button
+                type="button"
+                className="neighbor-chip parent-chip"
+                title={`Open owning declaration ${parent.name}`}
+                onClick={() => onNavigate(parent.id)}
+              >
+                <span className="edge-kind-dot step-kind-dot" aria-hidden="true" />
+                <span className="neighbor-chip-label">{parent.name}</span>
+              </button>
+            ) : null}
+            {siblings.map((sibling) => (
+              <button
+                key={sibling.id}
+                type="button"
+                className="neighbor-chip step-chip"
+                title={`Step ${(sibling.stepOrder ?? 0) + 1}: ${sibling.label ?? sibling.name}`}
+                onClick={() => onNavigate(sibling.id)}
+              >
+                <span className="step-chip-index">{(sibling.stepOrder ?? 0) + 1}</span>
+                <span className="neighbor-chip-label">{sibling.label ?? sibling.name}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </>
   );
 }
@@ -538,7 +685,11 @@ export function Inspector({
     selectedId && !selectedNode ? findContainerById(projected, selectedId) : undefined;
 
   let content;
-  if (selectedNode?.kind === "declaration") {
+  if (selectedNode?.kind === "declaration" && selectedNode.isStep) {
+    content = (
+      <StepInspector graph={graph} node={selectedNode.node} onNavigate={onNavigate} />
+    );
+  } else if (selectedNode?.kind === "declaration") {
     content = (
       <DeclarationInspector
         graph={graph}

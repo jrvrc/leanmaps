@@ -6,4 +6,5 @@ import LeanMaps.Dominators
 import LeanMaps.Clusters
 import LeanMaps.Prominence
 import LeanMaps.Analysis
+import LeanMaps.InfoSteps
 import LeanMaps.Json
