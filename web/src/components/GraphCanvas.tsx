@@ -1,0 +1,521 @@
+import {
+  Background,
+  BackgroundVariant,
+  Controls,
+  MarkerType,
+  MiniMap,
+  Panel,
+  Position,
+  ReactFlow,
+  useNodesInitialized,
+  useReactFlow,
+  useViewport,
+  type NodeMouseHandler,
+} from "@xyflow/react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent as ReactDragEvent,
+} from "react";
+import {
+  findContainerById,
+  findNodeById,
+  type ProjectedGraph,
+} from "../graph/projection";
+import { semanticZoomFor } from "../graph/semanticZoom";
+import { computeTraceHighlight, type TraceTone } from "../graph/trace";
+import {
+  layoutProjectedGraph,
+  type LayoutNode,
+  type LayoutResult,
+} from "../layout/elkLayout";
+import { EDGE_COLORS } from "../theme";
+import { BundleEdge } from "./BundleEdge";
+import { GraphLegendPanel } from "./LegendPanel";
+import { ClusterContainerNode, ClusterSummaryNode, DeclarationNode } from "./LeanNodes";
+import { TraceBar } from "./TraceBar";
+import type { LeanFlowEdge, LeanFlowNode } from "./flowTypes";
+
+const NODE_TYPES = {
+  declaration: DeclarationNode,
+  "cluster-summary": ClusterSummaryNode,
+  "cluster-container": ClusterContainerNode,
+};
+
+const EDGE_TYPES = {
+  bundle: BundleEdge,
+};
+
+export interface GraphCanvasHandle {
+  fit: () => void;
+  focusNode: (id: string) => void;
+}
+
+interface GraphCanvasProps {
+  projected: ProjectedGraph;
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+  onToggleCluster: (clusterId: string) => void;
+  onShowPlumbing: () => void;
+  resetKey: string;
+  traceMode: boolean;
+  traceSelection: string[];
+  onTraceNodeClick: (id: string, enableTrace: boolean) => void;
+  onClearTrace: () => void;
+  onDropFile: (file: File) => void;
+}
+
+interface LaidOutState {
+  projected: ProjectedGraph;
+  layout: LayoutResult;
+  resetKey: string;
+}
+
+interface PendingAnchor {
+  clusterId: string;
+  screenX: number;
+  screenY: number;
+  zoom: number;
+}
+
+function absoluteCenter(layout: LayoutResult, id: string): { x: number; y: number } | null {
+  const byId = new Map(layout.nodes.map((node) => [node.id, node]));
+  const node = byId.get(id);
+  if (!node) return null;
+  const resolve = (current: LayoutNode, seen: Set<string>): { x: number; y: number } => {
+    if (current.parentId === null || seen.has(current.id)) {
+      return { x: current.x + current.width / 2, y: current.y + current.height / 2 };
+    }
+    seen.add(current.id);
+    const parent = byId.get(current.parentId);
+    if (!parent) {
+      return { x: current.x + current.width / 2, y: current.y + current.height / 2 };
+    }
+    const parentPos = resolve(parent, seen);
+    return {
+      x: parentPos.x - parent.width / 2 + current.x + current.width / 2,
+      y: parentPos.y - parent.height / 2 + current.y + current.height / 2,
+    };
+  };
+  return resolve(node, new Set());
+}
+
+function nodeLabel(projected: ProjectedGraph, id: string): string {
+  const node = findNodeById(projected, id);
+  if (node) {
+    if (node.kind === "declaration") return node.node.name;
+    return `chapter ${node.label} (${node.memberCount} decls)`;
+  }
+  const container = findContainerById(projected, id);
+  if (container) return `chapter ${container.label}`;
+  return id;
+}
+
+function dragHasFiles(event: ReactDragEvent<HTMLDivElement>): boolean {
+  return Array.from(event.dataTransfer.types).includes("Files");
+}
+
+export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function GraphCanvas(
+  {
+    projected,
+    selectedId,
+    onSelect,
+    onToggleCluster,
+    onShowPlumbing,
+    resetKey,
+    traceMode,
+    traceSelection,
+    onTraceNodeClick,
+    onClearTrace,
+    onDropFile,
+  },
+  ref,
+) {
+  const flow = useReactFlow();
+  const { zoom } = useViewport();
+  const nodesInitialized = useNodesInitialized();
+  const [laidOut, setLaidOut] = useState<LaidOutState | null>(null);
+  const requestIdRef = useRef(0);
+  const pendingAnchorRef = useRef<PendingAnchor | null>(null);
+  const lastFitResetKeyRef = useRef<string | null>(null);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const dragDepthRef = useRef(0);
+
+  const semanticZoom = semanticZoomFor(zoom);
+  const detail = semanticZoom.cardDetail;
+
+  useEffect(() => {
+    let cancelled = false;
+    const requestId = ++requestIdRef.current;
+    layoutProjectedGraph(projected)
+      .then((layout) => {
+        if (cancelled || requestId !== requestIdRef.current) return;
+        setLaidOut({ projected, layout, resetKey });
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) console.error("leanmaps layout failed", error);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projected, resetKey]);
+
+  const traceHighlight = useMemo(
+    () => computeTraceHighlight(laidOut?.projected.edges ?? [], traceSelection),
+    [laidOut, traceSelection],
+  );
+
+  const handleToggleCluster = useCallback(
+    (clusterId: string) => {
+      if (laidOut) {
+        const center = absoluteCenter(laidOut.layout, clusterId);
+        if (center) {
+          const viewport = flow.getViewport();
+          pendingAnchorRef.current = {
+            clusterId,
+            screenX: center.x * viewport.zoom + viewport.x,
+            screenY: center.y * viewport.zoom + viewport.y,
+            zoom: viewport.zoom,
+          };
+        }
+      }
+      onToggleCluster(clusterId);
+    },
+    [flow, laidOut, onToggleCluster],
+  );
+
+  const fit = useCallback(() => {
+    void flow.fitView({ padding: 0.14, duration: 300 });
+  }, [flow]);
+
+  const focusNode = useCallback(
+    (id: string) => {
+      if (!laidOut) return;
+      const center = absoluteCenter(laidOut.layout, id);
+      if (!center) return;
+      const zoomLevel = Math.max(flow.getZoom(), 0.72);
+      void flow.setCenter(center.x, center.y, { zoom: zoomLevel, duration: 320 });
+    },
+    [flow, laidOut],
+  );
+
+  useImperativeHandle(ref, () => ({ fit, focusNode }), [fit, focusNode]);
+
+  // One-time initial fit per graph switch; never called on expand/collapse.
+  // Cluster toggles anchor the toggled chapter's screen position instead.
+  useEffect(() => {
+    if (!laidOut || !nodesInitialized) return;
+    const frame = window.requestAnimationFrame(() => {
+      if (lastFitResetKeyRef.current !== laidOut.resetKey) {
+        lastFitResetKeyRef.current = laidOut.resetKey;
+        pendingAnchorRef.current = null;
+        void flow.fitView({ padding: 0.14, duration: 0 });
+        return;
+      }
+      const anchor = pendingAnchorRef.current;
+      if (!anchor) return;
+      const center = absoluteCenter(laidOut.layout, anchor.clusterId);
+      pendingAnchorRef.current = null;
+      if (!center) return;
+      const nextViewport = {
+        x: anchor.screenX - center.x * anchor.zoom,
+        y: anchor.screenY - center.y * anchor.zoom,
+        zoom: anchor.zoom,
+      };
+      void flow.setViewport(nextViewport, { duration: 280 });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [flow, laidOut, nodesInitialized]);
+
+  const flowNodes = useMemo<LeanFlowNode[]>(() => {
+    if (!laidOut) return [];
+    const displayProjected = laidOut.projected;
+    const traceActive = traceHighlight.mode !== "none";
+    const highlightedNodes = new Set(traceHighlight.highlightedNodeIds);
+    const upstream = new Set(traceHighlight.upstream);
+    const downstream = new Set(traceHighlight.downstream);
+
+    const traceToneFor = (id: string): TraceTone | null => {
+      if (!traceActive) return null;
+      if (traceHighlight.mode === "path") {
+        return highlightedNodes.has(id) ? "path" : null;
+      }
+      if (traceHighlight.selectedIds[0] === id) return "root";
+      if (upstream.has(id)) return "upstream";
+      if (downstream.has(id)) return "downstream";
+      return highlightedNodes.has(id) ? "path" : null;
+    };
+
+    const result: LeanFlowNode[] = [];
+    for (const place of laidOut.layout.nodes) {
+      const common = {
+        id: place.id,
+        position: { x: place.x, y: place.y },
+        draggable: false,
+        connectable: false,
+        width: place.width,
+        height: place.height,
+        style: { width: place.width, height: place.height },
+        parentId: place.parentId ?? undefined,
+      };
+      if (place.kind === "cluster-container") {
+        const container = findContainerById(displayProjected, place.id);
+        if (!container) continue;
+        result.push({
+          ...common,
+          type: "cluster-container",
+          className: "cluster-container-flow-node",
+          selectable: false,
+          selected: selectedId === place.id,
+          data: {
+            kind: "cluster-container",
+            projected: container,
+            detail,
+            onToggleCluster: handleToggleCluster,
+            onSelect,
+          },
+        });
+      } else if (place.kind === "cluster-summary") {
+        const node = findNodeById(displayProjected, place.id);
+        if (!node || node.kind !== "cluster-summary") continue;
+        result.push({
+          ...common,
+          type: "cluster-summary",
+          sourcePosition: Position.Right,
+          targetPosition: Position.Left,
+          selected: selectedId === place.id,
+          data: {
+            kind: "cluster-summary",
+            projected: node,
+            selected: selectedId === place.id,
+            detail,
+            dimmed: traceActive && !highlightedNodes.has(place.id),
+            traceTone: traceToneFor(place.id),
+            onToggleCluster: handleToggleCluster,
+          },
+        });
+      } else {
+        const node = findNodeById(displayProjected, place.id);
+        if (!node || node.kind !== "declaration") continue;
+        result.push({
+          ...common,
+          type: "declaration",
+          sourcePosition: Position.Right,
+          targetPosition: Position.Left,
+          selected: selectedId === place.id,
+          data: {
+            kind: "declaration",
+            projected: node,
+            selected: selectedId === place.id,
+            detail,
+            dimmed: traceActive && !highlightedNodes.has(place.id),
+            traceTone: traceToneFor(place.id),
+          },
+        });
+      }
+    }
+    return result;
+  }, [detail, handleToggleCluster, laidOut, onSelect, selectedId, traceHighlight]);
+
+  const flowEdges = useMemo<LeanFlowEdge[]>(() => {
+    if (!laidOut) return [];
+    const displayProjected = laidOut.projected;
+    const traceActive = traceHighlight.mode !== "none";
+    const highlightedEdges = new Set(traceHighlight.highlightedEdgeIds);
+    return displayProjected.edges.map((edge) => {
+      const dimmed = traceActive && !highlightedEdges.has(edge.id);
+      const highlighted = traceActive && highlightedEdges.has(edge.id);
+      return {
+        id: edge.id,
+        source: edge.from,
+        target: edge.to,
+        sourceHandle: "out",
+        targetHandle: "in",
+        type: "bundle",
+        selectable: false,
+        data: {
+          projected: edge,
+          sourceLabel: nodeLabel(displayProjected, edge.from),
+          targetLabel: nodeLabel(displayProjected, edge.to),
+          dimmed,
+          highlighted,
+        },
+        markerEnd: {
+          type: MarkerType.ArrowClosed,
+          width: 16,
+          height: 16,
+          color: dimmed ? "#cbd5e1" : EDGE_COLORS[edge.kind],
+        },
+      };
+    });
+  }, [laidOut, traceHighlight]);
+
+  const handleNodeClick: NodeMouseHandler<LeanFlowNode> = useCallback(
+    (event, node) => {
+      if (event.shiftKey) {
+        onTraceNodeClick(node.id, true);
+        return;
+      }
+      if (traceMode) {
+        onTraceNodeClick(node.id, false);
+        return;
+      }
+      onSelect(node.id);
+    },
+    [onSelect, onTraceNodeClick, traceMode],
+  );
+
+  const minimapNodeColor = useCallback((node: LeanFlowNode) => {
+    if (node.data.kind === "cluster-container") return "#ddd6fe";
+    if (node.data.kind === "cluster-summary") {
+      if (node.data.dimmed) return "#e2e8f0";
+      return "#a78bfa";
+    }
+    if (node.data.dimmed) return "#e2e8f0";
+    const graphNode = node.data.projected.node;
+    if (graphNode.role === "sorry" || graphNode.hasSorry) return "#ef4444";
+    if (graphNode.role === "axiom") return "#f59e0b";
+    if (node.data.projected.isTarget) return "#4338ca";
+    if (graphNode.isPlumbing) return "#94a3b8";
+    if (graphNode.role === "external") return "#cbd5e1";
+    if (graphNode.role === "def" || graphNode.role === "inductive") return "#14b8a6";
+    if (graphNode.role === "instance") return "#8b5cf6";
+    return "#3b82f6";
+  }, []);
+
+  const handleDragEnter = useCallback((event: ReactDragEvent<HTMLDivElement>) => {
+    if (!dragHasFiles(event)) return;
+    event.preventDefault();
+    dragDepthRef.current += 1;
+    setIsDraggingOver(true);
+  }, []);
+
+  const handleDragOver = useCallback((event: ReactDragEvent<HTMLDivElement>) => {
+    if (!dragHasFiles(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  }, []);
+
+  const handleDragLeave = useCallback((event: ReactDragEvent<HTMLDivElement>) => {
+    if (!dragHasFiles(event)) return;
+    event.preventDefault();
+    const related = event.relatedTarget as Node | null;
+    if (related === null || !event.currentTarget.contains(related)) {
+      dragDepthRef.current = 0;
+      setIsDraggingOver(false);
+      return;
+    }
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setIsDraggingOver(false);
+  }, []);
+
+  const handleDrop = useCallback(
+    (event: ReactDragEvent<HTMLDivElement>) => {
+      if (!dragHasFiles(event)) return;
+      event.preventDefault();
+      dragDepthRef.current = 0;
+      setIsDraggingOver(false);
+      const file = Array.from(event.dataTransfer.files)[0];
+      if (file) onDropFile(file);
+    },
+    [onDropFile],
+  );
+
+  const foldedPlumbing = !projected.showPlumbing ? projected.stats.foldedPlumbingCount : 0;
+  const displayProjected = laidOut?.projected ?? projected;
+
+  return (
+    <div
+      className={`canvas-wrap ${isDraggingOver ? "is-drop-target" : ""}`}
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      {!laidOut ? (
+        <div className="canvas-loading">Computing deterministic ELK layout…</div>
+      ) : null}
+      {isDraggingOver ? (
+        <div className="drop-overlay" aria-hidden="true">
+          <div className="drop-overlay-card">
+            <span className="drop-overlay-icon">⇪</span>
+            <span>Drop a schema-valid leanmaps .json file to open it</span>
+          </div>
+        </div>
+      ) : null}
+      <ReactFlow<LeanFlowNode, LeanFlowEdge>
+        nodes={flowNodes}
+        edges={flowEdges}
+        nodeTypes={NODE_TYPES}
+        edgeTypes={EDGE_TYPES}
+        onNodeClick={handleNodeClick}
+        onPaneClick={() => onSelect(null)}
+        nodesDraggable={false}
+        nodesConnectable={false}
+        elementsSelectable
+        fitView={false}
+        minZoom={0.08}
+        maxZoom={2.4}
+        defaultViewport={{ x: 40, y: 40, zoom: 0.85 }}
+        proOptions={{ hideAttribution: true }}
+      >
+        <Background
+          variant={BackgroundVariant.Dots}
+          gap={22}
+          size={1.1}
+          color="#cbd5e1"
+          bgColor="#eef2f8"
+        />
+        <Controls showInteractive={false} position="bottom-left" />
+        <MiniMap
+          pannable
+          zoomable
+          position="bottom-right"
+          nodeColor={minimapNodeColor}
+          nodeStrokeWidth={2}
+          maskColor="rgba(238, 242, 248, 0.78)"
+        />
+        <GraphLegendPanel />
+        <Panel position="top-left" className="canvas-hud-panel">
+          <div className="zoom-hud" title={semanticZoom.description}>
+            <span className="zoom-tier">{semanticZoom.label}</span>
+            <span className="zoom-value">{zoom.toFixed(2)}×</span>
+          </div>
+          {foldedPlumbing > 0 ? (
+            <button
+              type="button"
+              className="canvas-pill"
+              title="Plumbing nodes are folded deterministically; click to inspect them"
+              onClick={onShowPlumbing}
+            >
+              <span className="pill-dot" />
+              {foldedPlumbing} plumbing {foldedPlumbing === 1 ? "node" : "nodes"} folded · show
+            </button>
+          ) : null}
+        </Panel>
+        {traceMode || traceSelection.length > 0 ? (
+          <Panel position="bottom-center" className="trace-bar-panel">
+            <TraceBar
+              traceMode={traceMode}
+              selection={traceSelection}
+              highlight={traceHighlight}
+              labelFor={(id) => nodeLabel(displayProjected, id)}
+              onClear={onClearTrace}
+            />
+          </Panel>
+        ) : (
+          <Panel position="bottom-center" className="direction-hint-panel">
+            <div className="direction-hint">
+              A <span className="direction-arrow">→</span> B means <strong>A uses B</strong>
+            </div>
+          </Panel>
+        )}
+      </ReactFlow>
+    </div>
+  );
+});

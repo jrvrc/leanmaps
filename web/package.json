@@ -4,10 +4,27 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "bundle-fixtures": "node scripts/bundle-fixtures.mjs",
     "validate-schema": "node scripts/validate-schema.mjs",
-    "test": "node --test"
+    "verify-m2": "node scripts/verify-m2.mjs",
+    "test": "vitest run"
   },
   "devDependencies": {
-    "ajv": "^8.17.1"
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "ajv": "^8.17.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@xyflow/react": "^13.1.0",
+    "elkjs": "^0.12.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }

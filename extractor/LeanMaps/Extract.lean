@@ -1,5 +1,6 @@
 import Lean
 import LeanMaps.Types
+import LeanMaps.Plumbing
 import Lean.Meta.Instances
 import Lean.Util.CollectAxioms
 
@@ -253,10 +254,17 @@ def finalizeGraph (env : Environment) (raw : RawGraph) (projectModules : Array N
     let nonStandardStrings := sortStrings <|
       (axiomNames.filter fun a => !isStandardAxiom a && a != ``sorryAx).map Name.toString
     let hasSorry := rn.name == ``sorryAx || hasDirectSorry rn.info || axiomNames.contains ``sorryAx
+    let plumbing? := Plumbing.classify env raw.target rn.name rn.info rn.isProjectLocal
+    let role := match plumbing? with
+      | some _ => "plumbing"
+      | none => rn.role
+    let isPlumbing := match plumbing? with
+      | some _ => true
+      | none => false
     nodes := nodes.push {
       id := rn.name.toString
       name := rn.name.toString
-      role := rn.role
+      role := role
       declarationKind := rn.declarationKind
       module := rn.module
       isProjectLocal := rn.isProjectLocal
@@ -265,7 +273,11 @@ def finalizeGraph (env : Environment) (raw : RawGraph) (projectModules : Array N
       axioms := axiomStrings
       nonStandardAxioms := nonStandardStrings
       hasSorry := hasSorry
-      isPlumbing := rn.isPlumbing
+      isPlumbing := isPlumbing
+      plumbingReason := plumbing?
+      prominence := 0
+      prominenceBreakdown := ProminenceBreakdown.empty
+      isLandmark := false
     }
   let edges := raw.edges.map fun e =>
     let fromId := e.fromName.toString
@@ -276,9 +288,14 @@ def finalizeGraph (env : Environment) (raw : RawGraph) (projectModules : Array N
       kind := e.kind
       isTransitive := false : Edge }
   let moduleNames := sortStrings (projectModules.map Name.toString)
+  let plumbingCount := (nodes.filter fun n => n.isPlumbing).size
   let graphMeta : GraphMeta := {
     nodeCount := nodes.size
     edgeCount := edges.size
+    plumbingCount := plumbingCount
+    transitiveEdgeCount := 0
+    clusterCount := 0
+    landmarkCount := 0
     modules := moduleNames
     toolchain := toolchain
     leanVersion := Lean.versionString
@@ -289,6 +306,8 @@ def finalizeGraph (env : Environment) (raw : RawGraph) (projectModules : Array N
     target := raw.target.toString
     nodes := nodes
     edges := edges
+    landmarks := #[]
+    clusters := #[]
     metaInfo := graphMeta
   }
 

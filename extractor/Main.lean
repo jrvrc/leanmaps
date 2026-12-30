@@ -116,6 +116,7 @@ unsafe def main (args : List String) : IO UInt32 := do
       | .error e => throw <| IO.userError e
     let toolchain ← readToolchain root
     let graph ← finalizeGraph env raw moduleNames toolchain
+    let graph := Analysis.analyze graph
     let json := (graphToJson graph).pretty ++ "\n"
     match cli.out? with
     | some out => IO.FS.writeFile out json

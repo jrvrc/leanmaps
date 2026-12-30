@@ -17,6 +17,18 @@ private def sourceToJson (s : SourceSpan) : Json :=
 private def stringArrayToJson (xs : Array String) : Json :=
   Json.arr (xs.map Json.str)
 
+private def prominenceBreakdownToJson (b : ProminenceBreakdown) : Json :=
+  Json.mkObj [
+    ("dominatorSubtreeSize", Json.num (JsonNumber.fromNat b.dominatorSubtreeSize)),
+    ("subtreeScore", Json.num (JsonNumber.fromNat b.subtreeScore)),
+    ("proofFanIn", Json.num (JsonNumber.fromNat b.proofFanIn)),
+    ("fanInScore", Json.num (JsonNumber.fromNat b.fanInScore)),
+    ("localScore", Json.num (JsonNumber.fromNat b.localScore)),
+    ("hiddenProofSize", Json.num (JsonNumber.fromNat b.hiddenProofSize)),
+    ("statementComplexity", Json.num (JsonNumber.fromNat b.statementComplexity)),
+    ("compressionRatio", Json.num (JsonNumber.fromNat b.compressionRatio))
+  ]
+
 private def nodeToJson (n : Node) : Json :=
   Json.mkObj [
     ("id", Json.str n.id),
@@ -32,7 +44,13 @@ private def nodeToJson (n : Node) : Json :=
     ("axioms", stringArrayToJson n.axioms),
     ("nonStandardAxioms", stringArrayToJson n.nonStandardAxioms),
     ("hasSorry", Json.bool n.hasSorry),
-    ("isPlumbing", Json.bool n.isPlumbing)
+    ("isPlumbing", Json.bool n.isPlumbing),
+    ("plumbingReason", match n.plumbingReason with
+      | some r => Json.str r
+      | none => Json.null),
+    ("prominence", Json.num (JsonNumber.fromNat n.prominence)),
+    ("prominenceBreakdown", prominenceBreakdownToJson n.prominenceBreakdown),
+    ("isLandmark", Json.bool n.isLandmark)
   ]
 
 private def edgeToJson (e : Edge) : Json :=
@@ -44,10 +62,39 @@ private def edgeToJson (e : Edge) : Json :=
     ("isTransitive", Json.bool e.isTransitive)
   ]
 
+private def boundaryEdgeToJson (e : BoundaryEdge) : Json :=
+  Json.mkObj [
+    ("id", Json.str e.id),
+    ("from", Json.str e.fromId),
+    ("to", Json.str e.toId),
+    ("kind", Json.str e.kind),
+    ("direction", Json.str e.direction)
+  ]
+
+private def clusterToJson (c : Cluster) : Json :=
+  Json.mkObj [
+    ("id", Json.str c.id),
+    ("label", Json.str c.label),
+    ("rootId", Json.str c.rootId),
+    ("parentClusterId", match c.parentClusterId with
+      | some p => Json.str p
+      | none => Json.null),
+    ("depth", Json.num (JsonNumber.fromNat c.depth)),
+    ("memberIds", stringArrayToJson c.memberIds),
+    ("childClusterIds", stringArrayToJson c.childClusterIds),
+    ("boundaryEdges", Json.arr (c.boundaryEdges.map boundaryEdgeToJson)),
+    ("containsSorry", Json.bool c.containsSorry),
+    ("containsNonStandardAxiom", Json.bool c.containsNonStandardAxiom)
+  ]
+
 private def metaToJson (m : GraphMeta) : Json :=
   Json.mkObj [
     ("nodeCount", Json.num (JsonNumber.fromNat m.nodeCount)),
     ("edgeCount", Json.num (JsonNumber.fromNat m.edgeCount)),
+    ("plumbingCount", Json.num (JsonNumber.fromNat m.plumbingCount)),
+    ("transitiveEdgeCount", Json.num (JsonNumber.fromNat m.transitiveEdgeCount)),
+    ("clusterCount", Json.num (JsonNumber.fromNat m.clusterCount)),
+    ("landmarkCount", Json.num (JsonNumber.fromNat m.landmarkCount)),
     ("modules", stringArrayToJson m.modules),
     ("toolchain", Json.str m.toolchain),
     ("leanVersion", Json.str m.leanVersion)
@@ -60,6 +107,8 @@ def graphToJson (g : Graph) : Json :=
     ("target", Json.str g.target),
     ("nodes", Json.arr (g.nodes.map nodeToJson)),
     ("edges", Json.arr (g.edges.map edgeToJson)),
+    ("landmarks", stringArrayToJson g.landmarks),
+    ("clusters", Json.arr (g.clusters.map clusterToJson)),
     ("meta", metaToJson g.metaInfo)
   ]
 

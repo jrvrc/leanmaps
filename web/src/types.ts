@@ -1,4 +1,4 @@
-// TypeScript mirror of schema/graph.schema.json (schemaVersion 1.0.0).
+// TypeScript mirror of schema/graph.schema.json (schemaVersion 1.1.0).
 
 export type NodeRole =
   | "theorem"
@@ -30,6 +30,17 @@ export interface SourceSpan {
   endColumn: number;
 }
 
+export interface ProminenceBreakdown {
+  dominatorSubtreeSize: number;
+  subtreeScore: number;
+  proofFanIn: number;
+  fanInScore: number;
+  localScore: 0 | 1000;
+  hiddenProofSize: number;
+  statementComplexity: number;
+  compressionRatio: number;
+}
+
 export interface GraphNode {
   id: string;
   name: string;
@@ -43,6 +54,11 @@ export interface GraphNode {
   nonStandardAxioms: string[];
   hasSorry: boolean;
   isPlumbing: boolean;
+  plumbingReason: string | null;
+  /** Deterministic integer scale 0..1000. */
+  prominence: number;
+  prominenceBreakdown: ProminenceBreakdown;
+  isLandmark: boolean;
 }
 
 export interface GraphEdge {
@@ -53,19 +69,46 @@ export interface GraphEdge {
   isTransitive: boolean;
 }
 
+export interface BoundaryEdge {
+  id: string;
+  from: string;
+  to: string;
+  kind: "type" | "proof";
+  direction: "outgoing" | "incoming";
+}
+
+export interface Cluster {
+  id: string;
+  label: string;
+  rootId: string;
+  parentClusterId: string | null;
+  depth: number;
+  memberIds: string[];
+  childClusterIds: string[];
+  boundaryEdges: BoundaryEdge[];
+  containsSorry: boolean;
+  containsNonStandardAxiom: boolean;
+}
+
 export interface GraphMeta {
   nodeCount: number;
   edgeCount: number;
+  plumbingCount: number;
+  transitiveEdgeCount: number;
+  clusterCount: number;
+  landmarkCount: number;
   modules: string[];
   toolchain: string;
   leanVersion: string;
 }
 
 export interface Graph {
-  schemaVersion: "1.0.0";
+  schemaVersion: "1.1.0";
   generator: "leanmaps-extractor";
   target: string;
   nodes: GraphNode[];
   edges: GraphEdge[];
+  landmarks: string[];
+  clusters: Cluster[];
   meta: GraphMeta;
 }

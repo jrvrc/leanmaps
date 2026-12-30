@@ -1,3 +1,9 @@
 import LeanMaps.Types
+import LeanMaps.Plumbing
 import LeanMaps.Extract
+import LeanMaps.TransitiveReduction
+import LeanMaps.Dominators
+import LeanMaps.Clusters
+import LeanMaps.Prominence
+import LeanMaps.Analysis
 import LeanMaps.Json

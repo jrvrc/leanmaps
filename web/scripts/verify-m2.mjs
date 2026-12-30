@@ -1,0 +1,475 @@
+#!/usr/bin/env node
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const webDir = path.resolve(here, "..");
+const repoRoot = path.resolve(webDir, "..");
+const extractorDir = path.join(repoRoot, "extractor");
+
+const tmpBase = existsSync("/tmp/opencode") ? "/tmp/opencode" : os.tmpdir();
+const tmpDir = mkdtempSync(path.join(tmpBase, "leanmaps-m2-"));
+
+function childEnv() {
+  const env = { ...process.env };
+  const prefix = process.env.HOME ? path.join(process.env.HOME, ".elan", "bin") : null;
+  if (prefix) {
+    env.PATH = [prefix, env.PATH ?? ""].filter(Boolean).join(path.delimiter);
+  }
+  return env;
+}
+
+function run(cmd, args, { cwd = repoRoot, capture = true } = {}) {
+  const result = spawnSync(cmd, args, {
+    cwd,
+    env: childEnv(),
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    throw new Error(
+      `command failed (${result.status}): ${cmd} ${args.join(" ")}\n${result.stdout ?? ""}\n${result.stderr ?? ""}`,
+    );
+  }
+  return capture ? result.stdout + result.stderr : undefined;
+}
+
+function isSortedUnique(xs) {
+  for (let i = 1; i < xs.length; i += 1) {
+    if (!(xs[i - 1] < xs[i])) return false;
+  }
+  return true;
+}
+
+function compareEdges(a, b) {
+  if (a.from !== b.from) return a.from < b.from ? -1 : 1;
+  if (a.to !== b.to) return a.to < b.to ? -1 : 1;
+  if (a.kind !== b.kind) return a.kind < b.kind ? -1 : 1;
+  return 0;
+}
+
+function buildAdj(nodes, edges, predicate) {
+  const adj = new Map(nodes.map((n) => [n.id, []]));
+  for (const edge of edges) {
+    if (!predicate(edge)) continue;
+    if (adj.has(edge.from) && adj.has(edge.to)) {
+      adj.get(edge.from).push(edge.to);
+    }
+  }
+  return adj;
+}
+
+function reachableLocal(adj, start, localSet) {
+  const seen = new Set([start]);
+  const stack = [start];
+  while (stack.length > 0) {
+    const u = stack.pop();
+    for (const v of adj.get(u) ?? []) {
+      if (!seen.has(v)) {
+        seen.add(v);
+        stack.push(v);
+      }
+    }
+  }
+  return [...seen].filter((id) => localSet.has(id)).sort();
+}
+
+function validateCanonicalStructure(graph, target) {
+  const nodeIds = graph.nodes.map((n) => n.id);
+  assert.ok(isSortedUnique(nodeIds), `${target}: nodes must be sorted and unique by id`);
+  const nodeMap = new Map(graph.nodes.map((n) => [n.id, n]));
+
+  const edgeIds = graph.edges.map((e) => e.id);
+  assert.equal(new Set(edgeIds).size, edgeIds.length, `${target}: edge ids must be unique`);
+  for (let i = 1; i < graph.edges.length; i += 1) {
+    assert.ok(
+      compareEdges(graph.edges[i - 1], graph.edges[i]) <= 0,
+      `${target}: edges must be sorted by (from, to, kind)`,
+    );
+  }
+  for (const edge of graph.edges) {
+    assert.ok(nodeMap.has(edge.from), `${target}: dangling edge from ${edge.from}`);
+    assert.ok(nodeMap.has(edge.to), `${target}: dangling edge to ${edge.to}`);
+    assert.ok(["type", "proof"].includes(edge.kind), `${target}: bad edge kind ${edge.kind}`);
+    assert.ok(edge.id === `${edge.from}:${edge.kind}:${edge.to}`, `${target}: non-canonical edge id ${edge.id}`);
+  }
+
+  assert.ok(isSortedUnique(graph.landmarks), `${target}: landmarks sorted unique`);
+  for (const id of graph.landmarks) {
+    const node = nodeMap.get(id);
+    assert.ok(node, `${target}: landmark ${id} missing from nodes`);
+    assert.equal(node.isLandmark, true, `${target}: landmark ${id} not flagged`);
+  }
+
+  const clusterIds = graph.clusters.map((c) => c.id);
+  assert.ok(isSortedUnique(clusterIds), `${target}: clusters sorted unique by id`);
+  const clusterMap = new Map(graph.clusters.map((c) => [c.id, c]));
+  for (const cluster of graph.clusters) {
+    assert.ok(isSortedUnique(cluster.memberIds), `${target}: ${cluster.id} memberIds sorted unique`);
+    assert.ok(isSortedUnique(cluster.childClusterIds), `${target}: ${cluster.id} childClusterIds sorted unique`);
+    for (const childId of cluster.childClusterIds) {
+      const child = clusterMap.get(childId);
+      assert.ok(child, `${target}: ${cluster.id} child ${childId} missing`);
+      assert.equal(child.parentClusterId, cluster.id, `${target}: ${cluster.id} child parent mismatch`);
+    }
+    if (cluster.parentClusterId !== null) {
+      const parent = clusterMap.get(cluster.parentClusterId);
+      assert.ok(parent, `${target}: ${cluster.id} parent missing`);
+      assert.equal(cluster.depth, parent.depth + 1, `${target}: ${cluster.id} depth mismatch`);
+    } else {
+      assert.equal(cluster.depth, 0, `${target}: root cluster ${cluster.id} depth must be 0`);
+    }
+  }
+
+  assert.equal(graph.meta.nodeCount, graph.nodes.length, `${target}: meta.nodeCount`);
+  assert.equal(graph.meta.edgeCount, graph.edges.length, `${target}: meta.edgeCount`);
+  assert.equal(
+    graph.meta.plumbingCount,
+    graph.nodes.filter((n) => n.isPlumbing).length,
+    `${target}: meta.plumbingCount`,
+  );
+  assert.equal(
+    graph.meta.transitiveEdgeCount,
+    graph.edges.filter((e) => e.isTransitive).length,
+    `${target}: meta.transitiveEdgeCount`,
+  );
+  assert.equal(graph.meta.clusterCount, graph.clusters.length, `${target}: meta.clusterCount`);
+  assert.equal(graph.meta.landmarkCount, graph.landmarks.length, `${target}: meta.landmarkCount`);
+  assert.ok(isSortedUnique(graph.meta.modules), `${target}: meta.modules sorted unique`);
+
+  return nodeMap;
+}
+
+function checkPlumbingSafety(graph, target, nodeMap) {
+  for (const node of graph.nodes) {
+    if (node.isPlumbing) {
+      assert.equal(node.role, "plumbing", `${target}: plumbing node ${node.id} must have role plumbing`);
+      assert.ok(
+        typeof node.plumbingReason === "string" && node.plumbingReason.length > 0,
+        `${target}: plumbing node ${node.id} needs plumbingReason`,
+      );
+    } else {
+      assert.equal(node.plumbingReason, null, `${target}: non-plumbing ${node.id} must have null reason`);
+    }
+    const protectedNode =
+      node.id === graph.target ||
+      node.name === "sorryAx" ||
+      node.role === "sorry" ||
+      node.role === "axiom" ||
+      node.declarationKind === "axiom";
+    if (protectedNode) {
+      assert.equal(node.isPlumbing, false, `${target}: protected node ${node.id} marked plumbing`);
+      assert.equal(node.role === "plumbing", false, `${target}: protected node ${node.id} has plumbing role`);
+    }
+  }
+  assert.equal(nodeMap.get(graph.target)?.isPlumbing, false, `${target}: target must not be plumbing`);
+}
+
+const BOOKKEEPING_EXACT = new Set([
+  "Eq.rec",
+  "Eq.mp",
+  "Eq.mpr",
+  "Eq.ndrec",
+  "Eq.trans",
+  "Eq.symm",
+  "Eq.refl",
+  "congrArg",
+  "congrFun",
+  "congr",
+  "id",
+  "rfl",
+]);
+
+function isBookkeepingName(name) {
+  if (BOOKKEEPING_EXACT.has(name)) return true;
+  if (name === "Lean.Name" || name.startsWith("Lean.Name.")) return true;
+  if (
+    name.startsWith("Lean.Elab.Tactic.") ||
+    name.startsWith("Lean.Meta.Tactic.") ||
+    name.startsWith("Lean.Tactic.")
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function checkBookkeepingPlumbing(graph, target, nodeMap) {
+  for (const node of graph.nodes) {
+    if (!isBookkeepingName(node.name)) continue;
+    const protectedNode =
+      node.id === graph.target ||
+      node.name === "sorryAx" ||
+      node.role === "sorry" ||
+      node.role === "axiom" ||
+      node.declarationKind === "axiom";
+    if (protectedNode) continue;
+    assert.equal(
+      node.isPlumbing,
+      true,
+      `${target}: elaboration/bookkeeping node ${node.id} must be classified as plumbing`,
+    );
+    assert.equal(
+      node.role,
+      "plumbing",
+      `${target}: elaboration/bookkeeping node ${node.id} must have role plumbing`,
+    );
+    assert.ok(
+      typeof node.plumbingReason === "string" && node.plumbingReason.length > 0,
+      `${target}: elaboration/bookkeeping node ${node.id} needs plumbingReason`,
+    );
+  }
+  if (target === "Fixture.sorry_theorem") {
+    for (const name of ["Eq.mpr", "congrArg", "Lean.Name", "Lean.Name.num", "Lean.Name.str"]) {
+      const node = nodeMap.get(name);
+      assert.ok(node, `${target}: expected bookkeeping node ${name} in graph`);
+      assert.equal(node.isPlumbing, true, `${target}: ${name} must be plumbing`);
+    }
+  }
+}
+
+function checkTransitiveReachability(graph, target) {
+  const localIds = graph.nodes.filter((n) => n.isProjectLocal).map((n) => n.id);
+  const localSet = new Set(localIds);
+  for (const edge of graph.edges) {
+    if (edge.isTransitive) {
+      assert.equal(edge.kind, "proof", `${target}: only proof edges may be transitive`);
+      assert.ok(
+        localSet.has(edge.from) && localSet.has(edge.to),
+        `${target}: transitive reduction must stay in project-local proof graph`,
+      );
+    }
+  }
+  for (const mode of ["proofOnly", "allEdges"]) {
+    const fullAdj = buildAdj(
+      graph.nodes,
+      graph.edges,
+      (e) => mode === "allEdges" || e.kind === "proof",
+    );
+    const reducedAdj = buildAdj(
+      graph.nodes,
+      graph.edges,
+      (e) =>
+        (mode === "allEdges" || e.kind === "proof") &&
+        !(e.kind === "proof" && e.isTransitive),
+    );
+    for (const u of localIds) {
+      assert.deepEqual(
+        reachableLocal(reducedAdj, u, localSet),
+        reachableLocal(fullAdj, u, localSet),
+        `${target}: reachability changed for ${u} in ${mode} graph after removing transitive proof edges`,
+      );
+    }
+  }
+}
+
+function checkClusters(graph, target, nodeMap) {
+  for (const cluster of graph.clusters) {
+    const memberSet = new Set(cluster.memberIds);
+    const expected = graph.edges
+      .filter((e) => memberSet.has(e.from) !== memberSet.has(e.to))
+      .map((e) => ({
+        id: e.id,
+        from: e.from,
+        to: e.to,
+        kind: e.kind,
+        direction: memberSet.has(e.from) ? "outgoing" : "incoming",
+      }))
+      .sort((a, b) => {
+        if (a.from !== b.from) return a.from < b.from ? -1 : 1;
+        if (a.to !== b.to) return a.to < b.to ? -1 : 1;
+        if (a.kind !== b.kind) return a.kind < b.kind ? -1 : 1;
+        return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+      });
+
+    const actual = cluster.boundaryEdges;
+    assert.equal(
+      actual.length,
+      expected.length,
+      `${target}: ${cluster.id} boundary edge count mismatch (${actual.length} vs ${expected.length})`,
+    );
+    const key = (e) => `${e.id}|${e.from}|${e.to}|${e.kind}|${e.direction}`;
+    assert.deepEqual(
+      actual.map(key),
+      expected.map(key),
+      `${target}: ${cluster.id} boundary edges must equal exact crossing-edge union`,
+    );
+
+    const memberNodes = cluster.memberIds.map((id) => {
+      const node = nodeMap.get(id);
+      assert.ok(node, `${target}: ${cluster.id} references missing member ${id}`);
+      return node;
+    });
+    const containsSorry = memberNodes.some(
+      (n) => n.hasSorry || n.role === "sorry" || n.name === "sorryAx",
+    );
+    const containsNonStandardAxiom = memberNodes.some((n) => n.nonStandardAxioms.length > 0);
+    assert.equal(
+      cluster.containsSorry,
+      containsSorry,
+      `${target}: ${cluster.id} containsSorry flag mismatch`,
+    );
+    assert.equal(
+      cluster.containsNonStandardAxiom,
+      containsNonStandardAxiom,
+      `${target}: ${cluster.id} containsNonStandardAxiom flag mismatch`,
+    );
+  }
+
+  const clusterMap = new Map(graph.clusters.map((c) => [c.id, c]));
+  for (const cluster of graph.clusters) {
+    if (cluster.parentClusterId === null) continue;
+    const parent = clusterMap.get(cluster.parentClusterId);
+    assert.ok(parent, `${target}: ${cluster.id} parent missing during propagation check`);
+    if (cluster.containsSorry) {
+      assert.equal(parent.containsSorry, true, `${target}: containsSorry failed to propagate to ${parent.id}`);
+    }
+    if (cluster.containsNonStandardAxiom) {
+      assert.equal(
+        parent.containsNonStandardAxiom,
+        true,
+        `${target}: containsNonStandardAxiom failed to propagate to ${parent.id}`,
+      );
+    }
+  }
+}
+
+function checkSorryPropagation(graph, nodeMap) {
+  for (const id of ["sorryAx", "Fixture.shift_eq_axiom"]) {
+    assert.ok(graph.landmarks.includes(id), `sorry target: ${id} must remain an L0 landmark`);
+    const node = nodeMap.get(id);
+    assert.ok(node, `sorry target: ${id} missing from graph`);
+    assert.equal(node.isLandmark, true, `sorry target: ${id} isLandmark must be true`);
+    assert.equal(node.isPlumbing, false, `sorry target: ${id} must not be hidden as plumbing`);
+    assert.equal(node.role, id === "sorryAx" ? "sorry" : "axiom", `sorry target: ${id} role mismatch`);
+
+    const containing = graph.clusters.filter((c) => c.memberIds.includes(id));
+    assert.ok(containing.length > 0, `sorry target: ${id} must be contained in at least one cluster`);
+    const clusterMap = new Map(graph.clusters.map((c) => [c.id, c]));
+    for (const cluster of containing) {
+      const flag = id === "sorryAx" ? "containsSorry" : "containsNonStandardAxiom";
+      let cursor = cluster;
+      while (cursor) {
+        assert.equal(cursor[flag], true, `sorry target: ${flag} missing on ${cursor.id} for ${id}`);
+        cursor = cursor.parentClusterId === null ? null : clusterMap.get(cursor.parentClusterId);
+      }
+    }
+  }
+
+  const root = graph.clusters.find((c) => c.rootId === graph.target);
+  assert.ok(root, "sorry target: root cluster missing");
+  assert.equal(root.containsSorry, true, "sorry target: root cluster must contain sorry");
+  assert.equal(
+    root.containsNonStandardAxiom,
+    true,
+    "sorry target: root cluster must contain non-standard axiom",
+  );
+}
+
+function printMainSummary(graph) {
+  const plumbing = graph.nodes.filter((n) => n.isPlumbing);
+  const transitive = graph.edges.filter((e) => e.isTransitive);
+  const top = [...graph.nodes]
+    .sort((a, b) => b.prominence - a.prominence || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .slice(0, 5);
+
+  console.log("\n=== Fixture.main_theorem summary ===");
+  console.log(
+    `nodes=${graph.nodes.length} edges=${graph.edges.length} clusters=${graph.clusters.length} landmarks=${graph.landmarks.length} plumbing=${plumbing.length} transitiveEdges=${transitive.length}`,
+  );
+  console.log("Clusters:");
+  for (const c of graph.clusters) {
+    console.log(
+      `  - ${c.id} label="${c.label}" parent=${c.parentClusterId ?? "null"} depth=${c.depth} members=${c.memberIds.length} boundary=${c.boundaryEdges.length} containsSorry=${c.containsSorry} containsNonStandardAxiom=${c.containsNonStandardAxiom}`,
+    );
+  }
+  console.log("Top 5 nodes by prominence (scale 0..1000):");
+  top.forEach((n, i) => {
+    const b = n.prominenceBreakdown;
+    console.log(
+      `  ${i + 1}. ${n.id} score=${n.prominence} [subtree=${b.dominatorSubtreeSize}->${b.subtreeScore}, fanIn=${b.proofFanIn}->${b.fanInScore}, local=${b.localScore}, hidden=${b.hiddenProofSize}/stmt=${b.statementComplexity}->compression=${b.compressionRatio}]`,
+    );
+  });
+  const reasons = new Map();
+  for (const node of plumbing) {
+    reasons.set(node.plumbingReason, (reasons.get(node.plumbingReason) ?? 0) + 1);
+  }
+  console.log(
+    `Plumbing (${plumbing.length}): ${[...reasons.entries()]
+      .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+      .map(([reason, count]) => `${reason}: ${count}`)
+      .join("; ")}`,
+  );
+  console.log(`Transitive proof edges (${transitive.length}):`);
+  for (const edge of transitive) {
+    console.log(`  - ${edge.from} --proof--> ${edge.to}`);
+  }
+}
+
+function main() {
+  console.log("Building extractor...");
+  run("lake", ["build"], { cwd: extractorDir });
+
+  const targets = [
+    { name: "Fixture.main_theorem", slug: "main_theorem" },
+    { name: "Fixture.sorry_theorem", slug: "sorry_theorem" },
+  ];
+  const graphs = new Map();
+
+  for (const target of targets) {
+    const out1 = path.join(tmpDir, `${target.slug}-1.json`);
+    const out2 = path.join(tmpDir, `${target.slug}-2.json`);
+    console.log(`\n[${target.name}] running extractor twice...`);
+    run("lake", ["exe", "leanmaps", "../fixtures", target.name, "--out", out1], {
+      cwd: extractorDir,
+    });
+    run("lake", ["exe", "leanmaps", "../fixtures", target.name, "--out", out2], {
+      cwd: extractorDir,
+    });
+
+    const bytes1 = readFileSync(out1);
+    const bytes2 = readFileSync(out2);
+    assert.ok(bytes1.equals(bytes2), `${target.name}: two runs are not byte-identical`);
+    const digest = crypto.createHash("sha256").update(bytes1).digest("hex");
+    console.log(`  a. deterministic: yes (sha256 ${digest})`);
+
+    const validation = run(
+      "pnpm",
+      ["--dir", "web", "run", "validate-schema", out1],
+      { cwd: repoRoot },
+    );
+    assert.match(validation, /valid:/, `${target.name}: schema validator did not report valid`);
+    console.log(`  b. schema: valid (pnpm --dir web run validate-schema)`);
+
+    const graph = JSON.parse(bytes1.toString("utf8"));
+    graphs.set(target.name, graph);
+    const nodeMap = validateCanonicalStructure(graph, target.name);
+    checkPlumbingSafety(graph, target.name, nodeMap);
+    checkBookkeepingPlumbing(graph, target.name, nodeMap);
+    checkTransitiveReachability(graph, target.name);
+    console.log("  c. transitive reduction preserves project-local reachability: yes");
+    checkClusters(graph, target.name, nodeMap);
+    console.log(`  d. all ${graph.clusters.length} cluster boundaries exact: yes`);
+    if (target.name === "Fixture.sorry_theorem") {
+      checkSorryPropagation(graph, nodeMap);
+      console.log("  e. sorryAx / custom axiom landmarks and cluster flags propagate: yes");
+    }
+  }
+
+  printMainSummary(graphs.get("Fixture.main_theorem"));
+  console.log("\nAll Milestone 2 verification checks passed.");
+}
+
+try {
+  main();
+  rmSync(tmpDir, { recursive: true, force: true });
+} catch (error) {
+  console.error(`\nVerification failed: ${error.stack ?? error}`);
+  console.error(`Temporary artifacts kept at: ${tmpDir}`);
+  process.exitCode = 1;
+}

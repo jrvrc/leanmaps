@@ -1,0 +1,219 @@
+import { Handle, Position, type NodeProps } from "@xyflow/react";
+import type { MouseEvent } from "react";
+import { statementPreview } from "../graph/semanticZoom";
+import { ROLE_CLASS, ROLE_LABELS } from "../theme";
+import type { LeanFlowNode } from "./flowTypes";
+
+function stop(event: MouseEvent) {
+  event.stopPropagation();
+}
+
+function WarningBadges({
+  sorry,
+  nonStandard,
+  compact = false,
+}: {
+  sorry: boolean;
+  nonStandard: boolean;
+  compact?: boolean;
+}) {
+  if (!sorry && !nonStandard) return null;
+  return (
+    <span className={`warning-badge-group ${compact ? "compact" : ""}`}>
+      {sorry ? (
+        <span className="badge badge-sorry" title="Depends on sorry / sorryAx">
+          {compact ? "sorry" : "contains sorry"}
+        </span>
+      ) : null}
+      {nonStandard ? (
+        <span className="badge badge-axiom" title="Depends on a non-standard axiom">
+          {compact ? "non-std axiom" : "non-standard axiom"}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+export function DeclarationNode({ data, selected }: NodeProps<LeanFlowNode>) {
+  if (data.kind !== "declaration") return null;
+  const { projected, detail, dimmed, traceTone } = data;
+  const node = projected.node;
+  const isSelected = selected || data.selected;
+  const roleClass = ROLE_CLASS[node.role];
+  const tooltip = `${node.name}\nrole: ${node.role} · prominence ${node.prominence}\n${node.statement}`;
+  const shortHint = node.source
+    ? `${node.source.file}:${node.source.startLine}`
+    : node.module || node.role;
+
+  return (
+    <div
+      className={[
+        "lean-node",
+        roleClass,
+        `zoom-${detail}`,
+        projected.isTarget ? "is-target" : "",
+        node.isLandmark ? "is-landmark" : "",
+        projected.containsSorry ? "has-sorry" : "",
+        projected.containsNonStandardAxiom ? "has-axiom" : "",
+        isSelected ? "is-selected" : "",
+        dimmed ? "is-dimmed" : "",
+        traceTone ? `trace-${traceTone}` : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      title={tooltip}
+    >
+      <Handle id="in" type="target" position={Position.Left} className="node-handle" />
+      <Handle id="out" type="source" position={Position.Right} className="node-handle" />
+
+      <div className="lean-node-topline">
+        <span className={`role-chip ${roleClass}`}>{ROLE_LABELS[node.role]}</span>
+        {projected.isTarget ? <span className="chip chip-target">TARGET</span> : null}
+        {node.isLandmark && !projected.isTarget ? (
+          <span className="chip chip-landmark" title="L0 landmark">
+            ★ landmark
+          </span>
+        ) : null}
+        <span className="prominence-chip" title="Deterministic prominence score (0..1000)">
+          P {node.prominence}
+        </span>
+        <WarningBadges
+          sorry={projected.containsSorry}
+          nonStandard={projected.containsNonStandardAxiom}
+          compact
+        />
+      </div>
+
+      <div className="lean-node-name" title={node.name}>
+        {node.name}
+      </div>
+
+      <div className="node-short-hint" title={shortHint}>
+        {shortHint}
+      </div>
+
+      <div className="node-statement-preview" title={node.statement}>
+        {statementPreview(node.statement)}
+      </div>
+
+      <div className="lean-node-footer">
+        <span className="node-module" title={node.module}>
+          {node.source ? `${node.source.file}:${node.source.startLine}` : node.module || "external"}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export function ClusterSummaryNode({ data, selected }: NodeProps<LeanFlowNode>) {
+  if (data.kind !== "cluster-summary") return null;
+  const { projected, onToggleCluster, detail, dimmed, traceTone } = data;
+  const isSelected = selected || data.selected;
+
+  return (
+    <div
+      className={[
+        "lean-node",
+        "cluster-node",
+        `zoom-${detail}`,
+        projected.containsSorry ? "has-sorry" : "",
+        projected.containsNonStandardAxiom ? "has-axiom" : "",
+        isSelected ? "is-selected" : "",
+        dimmed ? "is-dimmed" : "",
+        traceTone ? `trace-${traceTone}` : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      title={`Chapter cluster: ${projected.label}\n${projected.memberCount} declarations folded\nDouble-click to expand`}
+      onDoubleClick={(event) => {
+        event.stopPropagation();
+        onToggleCluster(projected.id);
+      }}
+    >
+      <Handle id="in" type="target" position={Position.Left} className="node-handle" />
+      <Handle id="out" type="source" position={Position.Right} className="node-handle" />
+
+      <div className="lean-node-topline">
+        <span className="role-chip role-cluster">chapter</span>
+        <span className="member-chip">{projected.memberCount} decls</span>
+        <span className="prominence-chip" title="Root declaration prominence (0..1000)">
+          P {projected.prominence}
+        </span>
+        <WarningBadges
+          sorry={projected.containsSorry}
+          nonStandard={projected.containsNonStandardAxiom}
+          compact
+        />
+      </div>
+
+      <div className="lean-node-name cluster-label" title={projected.label}>
+        {projected.label}
+      </div>
+
+      <div className="node-short-hint">double-click or expand to inspect</div>
+
+      <div className="cluster-node-footer">
+        <button
+          type="button"
+          className="cluster-toggle"
+          title="Expand this chapter inline"
+          onClick={(event) => {
+            stop(event);
+            onToggleCluster(projected.id);
+          }}
+        >
+          Expand ▾
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function ClusterContainerNode({ data }: NodeProps<LeanFlowNode>) {
+  if (data.kind !== "cluster-container") return null;
+  const { projected, onToggleCluster, onSelect, detail } = data;
+  const isRoot = projected.depth === 0;
+
+  return (
+    <div
+      className={`cluster-container-node ${isRoot ? "is-root" : "is-nested"} zoom-${detail}`}
+    >
+      <div
+        className="cluster-container-header"
+        title={`Expanded chapter: ${projected.label}\nDouble-click to collapse`}
+        onClick={(event) => {
+          event.stopPropagation();
+          onSelect(projected.id);
+        }}
+        onDoubleClick={(event) => {
+          event.stopPropagation();
+          onToggleCluster(projected.id);
+        }}
+      >
+        <span className="container-expander" aria-hidden="true">
+          ▾
+        </span>
+        <span className="role-chip role-cluster">chapter</span>
+        <span className="container-label">{projected.label}</span>
+        <span className="container-meta member-chip">{projected.memberCount} decls</span>
+        <span className="container-meta prominence-chip">P {projected.prominence}</span>
+        <WarningBadges
+          sorry={projected.containsSorry}
+          nonStandard={projected.containsNonStandardAxiom}
+          compact
+        />
+        <button
+          type="button"
+          className="cluster-toggle container-toggle"
+          title="Collapse this chapter"
+          onClick={(event) => {
+            stop(event);
+            onToggleCluster(projected.id);
+          }}
+        >
+          Collapse ▴
+        </button>
+      </div>
+    </div>
+  );
+}

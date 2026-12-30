@@ -8,6 +8,29 @@ structure SourceSpan where
   endColumn   : Nat
   deriving Repr, Inhabited, BEq
 
+/-- Explainable components of the deterministic integer prominence score (0..1000). -/
+structure ProminenceBreakdown where
+  dominatorSubtreeSize : Nat
+  subtreeScore         : Nat
+  proofFanIn           : Nat
+  fanInScore           : Nat
+  localScore           : Nat
+  hiddenProofSize      : Nat
+  statementComplexity  : Nat
+  compressionRatio     : Nat
+  deriving Repr, Inhabited, BEq
+
+def ProminenceBreakdown.empty : ProminenceBreakdown := {
+  dominatorSubtreeSize := 1
+  subtreeScore := 0
+  proofFanIn := 0
+  fanInScore := 0
+  localScore := 0
+  hiddenProofSize := 0
+  statementComplexity := 1
+  compressionRatio := 0
+}
+
 structure Node where
   id               : String
   name             : String
@@ -21,6 +44,10 @@ structure Node where
   nonStandardAxioms : Array String
   hasSorry         : Bool
   isPlumbing       : Bool
+  plumbingReason   : Option String
+  prominence       : Nat
+  prominenceBreakdown : ProminenceBreakdown
+  isLandmark       : Bool
   deriving Repr, Inhabited
 
 structure Edge where
@@ -31,12 +58,38 @@ structure Edge where
   isTransitive : Bool
   deriving Repr, Inhabited, BEq
 
+structure BoundaryEdge where
+  id        : String
+  fromId    : String
+  toId      : String
+  kind      : String
+  direction : String
+  deriving Repr, Inhabited, BEq
+
+/-- A dominator-tree chapter cluster with an explicit, honest boundary contract. -/
+structure Cluster where
+  id                     : String
+  label                  : String
+  rootId                 : String
+  parentClusterId        : Option String
+  depth                  : Nat
+  memberIds              : Array String
+  childClusterIds        : Array String
+  boundaryEdges          : Array BoundaryEdge
+  containsSorry          : Bool
+  containsNonStandardAxiom : Bool
+  deriving Repr, Inhabited
+
 structure GraphMeta where
-  nodeCount  : Nat
-  edgeCount  : Nat
-  modules    : Array String
-  toolchain  : String
-  leanVersion : String
+  nodeCount            : Nat
+  edgeCount            : Nat
+  plumbingCount        : Nat
+  transitiveEdgeCount  : Nat
+  clusterCount         : Nat
+  landmarkCount        : Nat
+  modules              : Array String
+  toolchain            : String
+  leanVersion          : String
   deriving Repr, Inhabited
 
 structure Graph where
@@ -45,10 +98,12 @@ structure Graph where
   target        : String
   nodes         : Array Node
   edges         : Array Edge
+  landmarks     : Array String
+  clusters      : Array Cluster
   metaInfo      : GraphMeta
   deriving Repr, Inhabited
 
-def graphSchemaVersion : String := "1.0.0"
+def graphSchemaVersion : String := "1.1.0"
 
 def graphGenerator : String := "leanmaps-extractor"
 

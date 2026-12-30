@@ -1,0 +1,498 @@
+import type { Cluster, Graph, GraphEdge, GraphNode } from "../types";
+
+export type LayerMode = "proof" | "statement" | "both";
+
+export interface ProjectionOptions {
+  graph: Graph;
+  layer: LayerMode;
+  showPlumbing: boolean;
+  showTransitive: boolean;
+  showExternal: boolean;
+  expandedClusterIds: Iterable<string> | ReadonlySet<string>;
+}
+
+export interface ProjectedDeclarationNode {
+  id: string;
+  kind: "declaration";
+  parentContainerId: string | null;
+  node: GraphNode;
+  isTarget: boolean;
+  containsSorry: boolean;
+  containsNonStandardAxiom: boolean;
+}
+
+export interface ProjectedClusterSummaryNode {
+  id: string;
+  kind: "cluster-summary";
+  parentContainerId: string | null;
+  cluster: Cluster;
+  rootId: string;
+  rootNode: GraphNode | null;
+  label: string;
+  memberCount: number;
+  prominence: number;
+  containsSorry: boolean;
+  containsNonStandardAxiom: boolean;
+}
+
+export type ProjectedNode = ProjectedDeclarationNode | ProjectedClusterSummaryNode;
+
+export interface ProjectedContainer {
+  id: string;
+  kind: "cluster-container";
+  clusterId: string;
+  parentContainerId: string | null;
+  rootId: string;
+  rootNode: GraphNode | null;
+  label: string;
+  depth: number;
+  memberCount: number;
+  prominence: number;
+  containsSorry: boolean;
+  containsNonStandardAxiom: boolean;
+}
+
+export interface ProjectedEdge {
+  id: string;
+  from: string;
+  to: string;
+  kind: "proof" | "type";
+  /** Number of underlying graph edges represented by this (possibly bundled) edge. */
+  count: number;
+  /** Exact sorted ids of the represented graph edges. */
+  edgeIds: string[];
+  transitiveCount: number;
+  hasTransitive: boolean;
+  sourceIsCluster: boolean;
+  targetIsCluster: boolean;
+}
+
+export interface ProjectionStats {
+  totalNodes: number;
+  totalEdges: number;
+  renderedDeclarationNodes: number;
+  collapsedClusterNodes: number;
+  expandedContainers: number;
+  totalPlumbingCount: number;
+  foldedPlumbingCount: number;
+  hiddenExternalCount: number;
+  projectedEdgeCount: number;
+  bundledEdgeCount: number;
+  representedOriginalEdgeCount: number;
+}
+
+export interface ProjectionWarnings {
+  containsSorry: boolean;
+  containsNonStandardAxiom: boolean;
+}
+
+export interface ProjectedGraph {
+  layer: LayerMode;
+  showPlumbing: boolean;
+  showTransitive: boolean;
+  showExternal: boolean;
+  expandedClusterIds: string[];
+  containers: ProjectedContainer[];
+  nodes: ProjectedNode[];
+  edges: ProjectedEdge[];
+  /** Original node id -> rendered declaration/summary id, or null when filtered out. */
+  representativeByNodeId: Record<string, string | null>;
+  stats: ProjectionStats;
+  warnings: ProjectionWarnings;
+}
+
+function compareStrings(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function normalizeExpanded(
+  expanded: Iterable<string> | ReadonlySet<string>,
+): Set<string> {
+  if (expanded instanceof Set) return new Set(expanded);
+  return new Set(expanded);
+}
+
+/**
+ * Target, axioms, sorry declarations and sorryAx are always kept visible,
+ * regardless of the plumbing / external visibility filters.
+ */
+export function isProtectedNode(graph: Graph, node: GraphNode): boolean {
+  const isSorry =
+    node.hasSorry || node.role === "sorry" || node.name === "sorryAx" || node.id === "sorryAx";
+  const isAxiom =
+    node.role === "axiom" || node.declarationKind === "axiom";
+  return node.id === graph.target || node.name === graph.target || isSorry || isAxiom;
+}
+
+export function isNodeVisible(graph: Graph, node: GraphNode, options: {
+  showPlumbing: boolean;
+  showExternal: boolean;
+}): boolean {
+  if (isProtectedNode(graph, node)) return true;
+  if (node.isPlumbing || node.role === "plumbing") return options.showPlumbing;
+  if (node.role === "external") return options.showExternal;
+  return true;
+}
+
+export function edgeMatchesLayer(edge: GraphEdge, layer: LayerMode): boolean {
+  if (layer === "proof") return edge.kind === "proof";
+  if (layer === "statement") return edge.kind === "type";
+  return true;
+}
+
+function isClusterVisible(cluster: Cluster, visibleNodeIds: ReadonlySet<string>): boolean {
+  return cluster.memberIds.some((id) => visibleNodeIds.has(id));
+}
+
+function buildChildrenByParent(clusters: readonly Cluster[]): Map<string, string[]> {
+  const children = new Map<string, string[]>();
+  for (const cluster of clusters) {
+    children.set(cluster.id, []);
+  }
+  for (const cluster of clusters) {
+    if (cluster.parentClusterId !== null && children.has(cluster.parentClusterId)) {
+      children.get(cluster.parentClusterId)!.push(cluster.id);
+    }
+  }
+  for (const list of children.values()) {
+    list.sort(compareStrings);
+  }
+  return children;
+}
+
+function descendantsOf(
+  clusterId: string,
+  childrenByParent: ReadonlyMap<string, readonly string[]>,
+): string[] {
+  const out: string[] = [];
+  const stack = [...(childrenByParent.get(clusterId) ?? [])];
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    out.push(id);
+    for (const child of childrenByParent.get(id) ?? []) stack.push(child);
+  }
+  return out.sort(compareStrings);
+}
+
+export function allClusterIds(graph: Graph): string[] {
+  return graph.clusters.map((cluster) => cluster.id).sort(compareStrings);
+}
+
+/**
+ * L1 shows the root theorem frame expanded with its immediate chapter
+ * clusters collapsed (L2 individual nodes remain visible where they are not
+ * part of a deeper chapter).
+ */
+export function collapseToL1ExpandedClusterIds(graph: Graph): string[] {
+  return graph.clusters
+    .filter((cluster) => cluster.parentClusterId === null)
+    .map((cluster) => cluster.id)
+    .sort(compareStrings);
+}
+
+export function expandAllClusterIds(graph: Graph): string[] {
+  return allClusterIds(graph);
+}
+
+/**
+ * Toggle one cluster inline. Collapsing a cluster also collapses all of its
+ * descendant chapters; expanding a cluster reveals its direct children
+ * collapsed.
+ */
+export function toggleClusterExpansion(
+  graph: Graph,
+  expandedClusterIds: Iterable<string> | ReadonlySet<string>,
+  clusterId: string,
+): string[] {
+  const expanded = normalizeExpanded(expandedClusterIds);
+  const clusterIds = new Set(graph.clusters.map((cluster) => cluster.id));
+  if (!clusterIds.has(clusterId)) {
+    return [...expanded].sort(compareStrings);
+  }
+  const childrenByParent = buildChildrenByParent(graph.clusters);
+  const descendants = descendantsOf(clusterId, childrenByParent);
+  if (expanded.has(clusterId)) {
+    expanded.delete(clusterId);
+    for (const id of descendants) expanded.delete(id);
+  } else {
+    // Drop any stale descendant state so the newly opened chapter starts at
+    // its immediate, collapsed level.
+    for (const id of descendants) expanded.delete(id);
+    expanded.add(clusterId);
+  }
+  return [...expanded].sort(compareStrings);
+}
+
+interface EdgeAccumulator {
+  from: string;
+  to: string;
+  kind: "proof" | "type";
+  edgeIds: string[];
+  transitiveCount: number;
+}
+
+export function projectGraph(options: ProjectionOptions): ProjectedGraph {
+  const {
+    graph,
+    layer,
+    showPlumbing,
+    showTransitive,
+    showExternal,
+  } = options;
+  const expandedSet = normalizeExpanded(options.expandedClusterIds);
+
+  const nodeMap = new Map<string, GraphNode>();
+  for (const node of graph.nodes) nodeMap.set(node.id, node);
+
+  const clusters = [...graph.clusters].sort((a, b) => compareStrings(a.id, b.id));
+  const clusterMap = new Map<string, Cluster>();
+  for (const cluster of clusters) clusterMap.set(cluster.id, cluster);
+  const childrenByParent = buildChildrenByParent(clusters);
+
+  // Deepest chapter owning each node.
+  const deepestClusterByNode = new Map<string, Cluster>();
+  for (const cluster of clusters) {
+    for (const memberId of cluster.memberIds) {
+      const existing = deepestClusterByNode.get(memberId);
+      if (!existing || cluster.depth > existing.depth) {
+        deepestClusterByNode.set(memberId, cluster);
+      }
+    }
+  }
+
+  const directMembers = new Map<string, string[]>();
+  for (const cluster of clusters) {
+    const nested = new Set<string>();
+    for (const childId of childrenByParent.get(cluster.id) ?? []) {
+      const child = clusterMap.get(childId);
+      if (!child) continue;
+      for (const id of child.memberIds) nested.add(id);
+    }
+    directMembers.set(
+      cluster.id,
+      cluster.memberIds
+        .filter((id) => nodeMap.has(id) && !nested.has(id))
+        .sort(compareStrings),
+    );
+  }
+
+  const visibleNodeIds = new Set<string>();
+  const hiddenByPlumbing: GraphNode[] = [];
+  const hiddenExternal: GraphNode[] = [];
+  let totalPlumbingCount = 0;
+  for (const node of graph.nodes) {
+    if (node.isPlumbing || node.role === "plumbing") totalPlumbingCount += 1;
+    const visible = isNodeVisible(graph, node, { showPlumbing, showExternal });
+    if (visible) {
+      visibleNodeIds.add(node.id);
+    } else if (node.isPlumbing || node.role === "plumbing") {
+      hiddenByPlumbing.push(node);
+    } else if (node.role === "external") {
+      hiddenExternal.push(node);
+    }
+  }
+
+  const containers: ProjectedContainer[] = [];
+  const projectedNodes: ProjectedNode[] = [];
+  const representative = new Map<string, string | null>();
+  for (const node of graph.nodes) representative.set(node.id, null);
+
+  const emitDeclaration = (node: GraphNode, parentContainerId: string | null) => {
+    const projected: ProjectedDeclarationNode = {
+      id: node.id,
+      kind: "declaration",
+      parentContainerId,
+      node,
+      isTarget: node.id === graph.target || node.name === graph.target,
+      containsSorry:
+        node.hasSorry || node.role === "sorry" || node.name === "sorryAx" || node.id === "sorryAx",
+      containsNonStandardAxiom: node.nonStandardAxioms.length > 0,
+    };
+    projectedNodes.push(projected);
+    representative.set(node.id, node.id);
+  };
+
+  const emitClusterSummary = (cluster: Cluster, parentContainerId: string | null) => {
+    const rootNode = nodeMap.get(cluster.rootId) ?? null;
+    const projected: ProjectedClusterSummaryNode = {
+      id: cluster.id,
+      kind: "cluster-summary",
+      parentContainerId,
+      cluster,
+      rootId: cluster.rootId,
+      rootNode,
+      label: cluster.label,
+      memberCount: cluster.memberIds.length,
+      prominence: rootNode?.prominence ?? 0,
+      containsSorry: cluster.containsSorry,
+      containsNonStandardAxiom: cluster.containsNonStandardAxiom,
+    };
+    projectedNodes.push(projected);
+    for (const memberId of [...cluster.memberIds].sort(compareStrings)) {
+      if (visibleNodeIds.has(memberId)) representative.set(memberId, cluster.id);
+    }
+  };
+
+  const visitCluster = (cluster: Cluster, parentContainerId: string | null) => {
+    if (!isClusterVisible(cluster, visibleNodeIds)) return;
+    if (expandedSet.has(cluster.id)) {
+      const rootNode = nodeMap.get(cluster.rootId) ?? null;
+      containers.push({
+        id: cluster.id,
+        kind: "cluster-container",
+        clusterId: cluster.id,
+        parentContainerId,
+        rootId: cluster.rootId,
+        rootNode,
+        label: cluster.label,
+        depth: cluster.depth,
+        memberCount: cluster.memberIds.length,
+        prominence: rootNode?.prominence ?? 0,
+        containsSorry: cluster.containsSorry,
+        containsNonStandardAxiom: cluster.containsNonStandardAxiom,
+      });
+      for (const memberId of directMembers.get(cluster.id) ?? []) {
+        if (!visibleNodeIds.has(memberId)) continue;
+        const node = nodeMap.get(memberId);
+        if (node) emitDeclaration(node, cluster.id);
+      }
+      for (const childId of childrenByParent.get(cluster.id) ?? []) {
+        const child = clusterMap.get(childId);
+        if (!child) continue;
+        if (expandedSet.has(child.id)) {
+          visitCluster(child, cluster.id);
+        } else if (isClusterVisible(child, visibleNodeIds)) {
+          emitClusterSummary(child, cluster.id);
+        }
+      }
+    } else {
+      emitClusterSummary(cluster, parentContainerId);
+    }
+  };
+
+  const topLevelClusters = clusters
+    .filter((cluster) => cluster.parentClusterId === null)
+    .sort((a, b) => compareStrings(a.id, b.id));
+  for (const cluster of topLevelClusters) visitCluster(cluster, null);
+
+  for (const node of graph.nodes) {
+    if (deepestClusterByNode.has(node.id)) continue;
+    if (!visibleNodeIds.has(node.id)) continue;
+    emitDeclaration(node, null);
+  }
+
+  projectedNodes.sort((a, b) => compareStrings(a.id, b.id));
+  containers.sort((a, b) => compareStrings(a.id, b.id));
+
+  const summaryIds = new Set(
+    projectedNodes
+      .filter((node): node is ProjectedClusterSummaryNode => node.kind === "cluster-summary")
+      .map((node) => node.id),
+  );
+
+  const edgeBuckets = new Map<string, EdgeAccumulator>();
+  for (const edge of graph.edges) {
+    if (!edgeMatchesLayer(edge, layer)) continue;
+    if (edge.isTransitive && !showTransitive) continue;
+    const from = representative.get(edge.from);
+    const to = representative.get(edge.to);
+    if (!from || !to || from === to) continue;
+    const key = `${from}\u0000${edge.kind}\u0000${to}`;
+    let bucket = edgeBuckets.get(key);
+    if (!bucket) {
+      bucket = { from, to, kind: edge.kind, edgeIds: [], transitiveCount: 0 };
+      edgeBuckets.set(key, bucket);
+    }
+    bucket.edgeIds.push(edge.id);
+    if (edge.isTransitive) bucket.transitiveCount += 1;
+  }
+
+  const projectedEdges: ProjectedEdge[] = [...edgeBuckets.values()]
+    .map((bucket) => {
+      const edgeIds = [...bucket.edgeIds].sort(compareStrings);
+      return {
+        id: `projected:${bucket.kind}:${bucket.from}->${bucket.to}`,
+        from: bucket.from,
+        to: bucket.to,
+        kind: bucket.kind,
+        count: edgeIds.length,
+        edgeIds,
+        transitiveCount: bucket.transitiveCount,
+        hasTransitive: bucket.transitiveCount > 0,
+        sourceIsCluster: summaryIds.has(bucket.from),
+        targetIsCluster: summaryIds.has(bucket.to),
+      } satisfies ProjectedEdge;
+    })
+    .sort((a, b) => {
+      const byFrom = compareStrings(a.from, b.from);
+      if (byFrom !== 0) return byFrom;
+      const byTo = compareStrings(a.to, b.to);
+      if (byTo !== 0) return byTo;
+      return compareStrings(a.kind, b.kind);
+    });
+
+  const representativeByNodeId: Record<string, string | null> = {};
+  for (const node of graph.nodes) {
+    representativeByNodeId[node.id] = representative.get(node.id) ?? null;
+  }
+
+  const renderedDeclarationNodes = projectedNodes.filter(
+    (node) => node.kind === "declaration",
+  ).length;
+  const collapsedClusterNodes = projectedNodes.length - renderedDeclarationNodes;
+  const representedOriginalEdgeCount = projectedEdges.reduce(
+    (sum, edge) => sum + edge.count,
+    0,
+  );
+
+  const containsSorry = graph.nodes.some(
+    (node) =>
+      node.hasSorry ||
+      node.role === "sorry" ||
+      node.name === "sorryAx" ||
+      node.id === "sorryAx",
+  );
+  const containsNonStandardAxiom = graph.nodes.some(
+    (node) => node.nonStandardAxioms.length > 0,
+  );
+
+  return {
+    layer,
+    showPlumbing,
+    showTransitive,
+    showExternal,
+    expandedClusterIds: [...expandedSet].sort(compareStrings),
+    containers,
+    nodes: projectedNodes,
+    edges: projectedEdges,
+    representativeByNodeId,
+    stats: {
+      totalNodes: graph.nodes.length,
+      totalEdges: graph.edges.length,
+      renderedDeclarationNodes,
+      collapsedClusterNodes,
+      expandedContainers: containers.length,
+      totalPlumbingCount,
+      foldedPlumbingCount: showPlumbing ? 0 : hiddenByPlumbing.length,
+      hiddenExternalCount: hiddenExternal.length,
+      projectedEdgeCount: projectedEdges.length,
+      bundledEdgeCount: projectedEdges.filter((edge) => edge.count > 1).length,
+      representedOriginalEdgeCount,
+    },
+    warnings: { containsSorry, containsNonStandardAxiom },
+  };
+}
+
+export function findNodeById(
+  projected: ProjectedGraph,
+  renderedId: string,
+): ProjectedNode | undefined {
+  return projected.nodes.find((node) => node.id === renderedId);
+}
+
+export function findContainerById(
+  projected: ProjectedGraph,
+  renderedId: string,
+): ProjectedContainer | undefined {
+  return projected.containers.find((container) => container.id === renderedId);
+}

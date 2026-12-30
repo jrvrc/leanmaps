@@ -1,0 +1,230 @@
+import { useRef, type ChangeEvent } from "react";
+import type { LayerMode, ProjectedGraph } from "../graph/projection";
+
+export interface GraphOption {
+  value: string;
+  label: string;
+}
+
+interface ToolbarProps {
+  graphKey: string;
+  graphOptions: GraphOption[];
+  onGraphChange: (key: string) => void;
+  layer: LayerMode;
+  onLayerChange: (layer: LayerMode) => void;
+  showPlumbing: boolean;
+  onShowPlumbingChange: (value: boolean) => void;
+  showTransitive: boolean;
+  onShowTransitiveChange: (value: boolean) => void;
+  showExternal: boolean;
+  onShowExternalChange: (value: boolean) => void;
+  projected: ProjectedGraph;
+  onExpandAll: () => void;
+  onCollapseToL1: () => void;
+  onFit: () => void;
+  traceMode: boolean;
+  traceSelectionCount: number;
+  onTraceModeChange: (value: boolean) => void;
+  inspectorOpen: boolean;
+  onInspectorToggle: () => void;
+  onOpenFile: (file: File) => void;
+}
+
+const LAYERS: { value: LayerMode; label: string; hint: string }[] = [
+  { value: "proof", label: "Proof", hint: "Proof / value dependency edges" },
+  { value: "statement", label: "Statement", hint: "Statement / type dependency edges" },
+  { value: "both", label: "Both", hint: "Proof and statement edges" },
+];
+
+export function Toolbar({
+  graphKey,
+  graphOptions,
+  onGraphChange,
+  layer,
+  onLayerChange,
+  showPlumbing,
+  onShowPlumbingChange,
+  showTransitive,
+  onShowTransitiveChange,
+  showExternal,
+  onShowExternalChange,
+  projected,
+  onExpandAll,
+  onCollapseToL1,
+  onFit,
+  traceMode,
+  traceSelectionCount,
+  onTraceModeChange,
+  inspectorOpen,
+  onInspectorToggle,
+  onOpenFile,
+}: ToolbarProps) {
+  const { stats, warnings } = projected;
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) onOpenFile(file);
+  };
+
+  return (
+    <header className="toolbar">
+      <div className="toolbar-brand">
+        <span className="brand-mark" aria-hidden="true">
+          ◈
+        </span>
+        <div>
+          <div className="brand-title">leanmaps</div>
+          <div className="brand-subtitle">Lean 4 proof dependency map</div>
+        </div>
+      </div>
+
+      <div className="toolbar-group">
+        <label className="control-label" htmlFor="graph-select">
+          Graph
+        </label>
+        <select
+          id="graph-select"
+          className="graph-select"
+          value={graphKey}
+          onChange={(event) => onGraphChange(event.target.value)}
+        >
+          {graphOptions.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="toolbar-group">
+        <span className="control-label">Layer</span>
+        <div className="segmented" role="group" aria-label="Dependency layer">
+          {LAYERS.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              className={`segmented-button ${layer === item.value ? "is-active" : ""}`}
+              aria-pressed={layer === item.value}
+              title={item.hint}
+              onClick={() => onLayerChange(item.value)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="toolbar-group">
+        <span className="control-label">Filters</span>
+        <div className="pill-row">
+          <button
+            type="button"
+            className={`toggle-pill ${showPlumbing ? "is-active" : ""}`}
+            aria-pressed={showPlumbing}
+            title="Show deterministically folded plumbing / boilerplate declarations"
+            onClick={() => onShowPlumbingChange(!showPlumbing)}
+          >
+            <span className={`pill-dot ${showPlumbing ? "on" : ""}`} />
+            Plumbing
+            {!showPlumbing && stats.foldedPlumbingCount > 0 ? (
+              <span className="count-pill">{stats.foldedPlumbingCount} folded</span>
+            ) : (
+              <span className="count-pill muted">{stats.totalPlumbingCount}</span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className={`toggle-pill ${showTransitive ? "is-active" : ""}`}
+            aria-pressed={showTransitive}
+            title="Show transitive proof edges (marked, never deleted by the extractor)"
+            onClick={() => onShowTransitiveChange(!showTransitive)}
+          >
+            <span className={`pill-dot ${showTransitive ? "on" : ""}`} />
+            Transitive
+          </button>
+
+          <button
+            type="button"
+            className={`toggle-pill ${showExternal ? "is-active" : ""}`}
+            aria-pressed={showExternal}
+            title="Show external core / Std / Mathlib declarations"
+            onClick={() => onShowExternalChange(!showExternal)}
+          >
+            <span className={`pill-dot ${showExternal ? "on" : ""}`} />
+            External
+            {!showExternal && stats.hiddenExternalCount > 0 ? (
+              <span className="count-pill">{stats.hiddenExternalCount} hidden</span>
+            ) : null}
+          </button>
+
+          <button
+            type="button"
+            className={`toggle-pill trace-pill ${traceMode ? "is-active" : ""}`}
+            aria-pressed={traceMode}
+            title="Trace mode: click one node for cones, or two nodes for a shortest dependency path (Shift-click works anytime)"
+            onClick={() => onTraceModeChange(!traceMode)}
+          >
+            <span className={`pill-dot ${traceMode ? "on" : ""}`} />
+            Trace
+            {traceMode ? (
+              <span className="count-pill">{traceSelectionCount}/2</span>
+            ) : null}
+          </button>
+        </div>
+      </div>
+
+      <div className="toolbar-group toolbar-actions">
+        <button
+          type="button"
+          className="action-button"
+          title="Open a schema-valid leanmaps JSON file"
+          onClick={() => fileInputRef.current?.click()}
+        >
+          Open JSON
+        </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".json,application/json"
+          className="file-input-hidden"
+          onChange={handleFileChange}
+        />
+        <button type="button" className="action-button" onClick={onExpandAll}>
+          Expand all
+        </button>
+        <button type="button" className="action-button" onClick={onCollapseToL1}>
+          Collapse to L1
+        </button>
+        <button type="button" className="action-button primary" onClick={onFit}>
+          Fit
+        </button>
+        <button
+          type="button"
+          className={`action-button ${inspectorOpen ? "is-active" : ""}`}
+          aria-pressed={inspectorOpen}
+          title={inspectorOpen ? "Hide inspector drawer" : "Show inspector drawer"}
+          onClick={onInspectorToggle}
+        >
+          Inspector
+        </button>
+      </div>
+
+      <div className="toolbar-stats">
+        <span>
+          {stats.renderedDeclarationNodes} declarations · {stats.collapsedClusterNodes} chapters ·{" "}
+          {stats.projectedEdgeCount} edges
+        </span>
+        {stats.bundledEdgeCount > 0 ? (
+          <span className="stat-accent">{stats.bundledEdgeCount} bundled</span>
+        ) : null}
+        {warnings.containsSorry ? <span className="warning-chip sorry">contains sorry</span> : null}
+        {warnings.containsNonStandardAxiom ? (
+          <span className="warning-chip axiom">non-standard axiom</span>
+        ) : null}
+      </div>
+    </header>
+  );
+}
