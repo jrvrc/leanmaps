@@ -1,0 +1,275 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://leanmaps.local/schema/graph.schema.json",
+  "title": "leanmaps dependency graph",
+  "description": "Deterministic unified dependency graph emitted by the leanmaps Lean 4 extractor.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "generator",
+    "target",
+    "nodes",
+    "edges",
+    "meta"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0",
+      "description": "Version of this JSON contract."
+    },
+    "generator": {
+      "const": "leanmaps-extractor",
+      "description": "Identifier of the program that produced the graph."
+    },
+    "target": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Fully qualified name of the target declaration."
+    },
+    "nodes": {
+      "type": "array",
+      "description": "Nodes sorted lexicographically by id.",
+      "items": {
+        "$ref": "#/$defs/node"
+      }
+    },
+    "edges": {
+      "type": "array",
+      "description": "Deduplicated directed dependency edges sorted by (from, to, kind).",
+      "items": {
+        "$ref": "#/$defs/edge"
+      }
+    },
+    "meta": {
+      "$ref": "#/$defs/meta"
+    }
+  },
+  "$defs": {
+    "role": {
+      "type": "string",
+      "enum": [
+        "theorem",
+        "lemma",
+        "def",
+        "inductive",
+        "axiom",
+        "sorry",
+        "instance",
+        "plumbing",
+        "external",
+        "local"
+      ],
+      "description": "Semantic role of the node. Target theorem is `theorem`; other project-local theorems are `lemma`; external constants are `external` except external axioms which remain `axiom` and `sorryAx` which is `sorry`."
+    },
+    "declarationKind": {
+      "type": "string",
+      "enum": [
+        "theorem",
+        "definition",
+        "axiom",
+        "inductive",
+        "constructor",
+        "recursor",
+        "opaque",
+        "quotient"
+      ],
+      "description": "Underlying Lean ConstantInfo kind."
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "role",
+        "declarationKind",
+        "module",
+        "isProjectLocal",
+        "source",
+        "statement",
+        "axioms",
+        "nonStandardAxioms",
+        "hasSorry",
+        "isPlumbing"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Canonical node identifier (currently the fully qualified Lean name)."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Fully qualified Lean constant name."
+        },
+        "role": {
+          "$ref": "#/$defs/role"
+        },
+        "declarationKind": {
+          "$ref": "#/$defs/declarationKind"
+        },
+        "module": {
+          "type": "string",
+          "description": "Lean module that defines the constant."
+        },
+        "isProjectLocal": {
+          "type": "boolean",
+          "description": "True when the declaration belongs to one of the target project's modules."
+        },
+        "source": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/sourceSpan"
+            }
+          ],
+          "description": "Source location for project-local declarations; null for external declarations."
+        },
+        "statement": {
+          "type": "string",
+          "description": "Pretty-printed Lean type/statement of the declaration."
+        },
+        "axioms": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          },
+          "description": "Sorted list of all axioms transitively used by the declaration, including standard kernel axioms and sorryAx when present."
+        },
+        "nonStandardAxioms": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          },
+          "description": "Sorted subset of axioms excluding propext, Quot.sound, Classical.choice, and sorryAx."
+        },
+        "hasSorry": {
+          "type": "boolean",
+          "description": "True when the declaration's type or proof depends on sorryAx, or the node itself is sorryAx."
+        },
+        "isPlumbing": {
+          "type": "boolean",
+          "description": "Whether the node is deterministically classified as plumbing. Reserved for the M2 plumbing classifier; always false in schema 1.0.0 M1 output."
+        }
+      }
+    },
+    "sourceSpan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "startLine",
+        "startColumn",
+        "endLine",
+        "endColumn"
+      ],
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Source path relative to the target Lake project root."
+        },
+        "startLine": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "startColumn": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "endLine": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "endColumn": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "from",
+        "to",
+        "kind",
+        "isTransitive"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "from": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Source node id (the dependent declaration)."
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Target node id (the dependency)."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "type",
+            "proof"
+          ],
+          "description": "`type` edges come from the declaration's statement/type; `proof` edges come from its proof/value (or an inductive's constructors)."
+        },
+        "isTransitive": {
+          "type": "boolean",
+          "description": "Whether this edge is redundant via a longer directed path. M1 emits false for all edges; M2 computes transitive reduction."
+        }
+      }
+    },
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nodeCount",
+        "edgeCount",
+        "modules",
+        "toolchain",
+        "leanVersion"
+      ],
+      "properties": {
+        "nodeCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "edgeCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "modules": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Sorted list of project modules imported during extraction."
+        },
+        "toolchain": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Lean toolchain identifier read from the target project's lean-toolchain."
+        },
+        "leanVersion": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "leanmaps-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "validate-schema": "node scripts/validate-schema.mjs",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "ajv": "^8.17.1"
+  }
+}

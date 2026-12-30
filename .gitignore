@@ -1,0 +1,8 @@
+.lake/
+fixtures/.lake/
+extractor/.lake/
+web/node_modules/
+web/dist/
+*.olean
+*.ilean
+.DS_Store
