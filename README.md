@@ -16,7 +16,7 @@ A deterministic, zero-LLM "Google Maps" visualizer for Lean 4 proofs.
 
 - **L0 → L1 → L2 (→ L3) semantic zoom**: zooming changes both the map scale and the card detail — from landmark titles to compact chapter cards to full statement previews, plus optional L3 proof steps inside each declaration's cluster.
 - **Dominator-tree chapters**: proof bottlenecks are folded into deterministic chapters. Expanding a chapter preserves sibling anchor context and keeps its exact crossing-edge contract visible.
-- **Honest boundary bundling**: collapsing nodes into a cluster exposes the exact union of incoming/outgoing boundary edges — real logical dependencies are never silently dropped.
+- **Exact boundary bundling**: collapsing nodes into a cluster exposes the exact union of incoming/outgoing boundary edges — real logical dependencies are never silently dropped.
 - **Deterministic prominence, plumbing folding, and transitive reduction**: scores, plumbing classification, and redundant proof edges are computed reproducibly from the graph; transitive edges are marked, not deleted, and `sorry` / non-standard axioms are never hidden as plumbing.
 - **Trace / Directions mode**: click one node for upstream/downstream dependency cones, or two nodes for a shortest dependency path with a compact Directions bar.
 - **Deterministic node comprehension**: role summaries, canonical Given/Proves signature splits, source snippets, and before/after proof-state diffs are derived from source and Lean `InfoTree` data — no generated prose.
@@ -29,7 +29,7 @@ A deterministic, zero-LLM "Google Maps" visualizer for Lean 4 proofs.
 | **Paperproof** | Interactive natural-deduction proof trees and goal states inside VS Code during Lean development | Focuses on live editor proof trees; `leanmaps` is a standalone static dependency map across declarations with multi-resolution chapters and a shareable JSON contract. |
 | **lean-tui** | Terminal interface for interacting with Lean 4 goals and proof state | `leanmaps` is a browser-based visual graph navigator, not a terminal/editor proof assistant. |
 | **result-graph** | Clean per-declaration dependency figures from a built Lean project (Graphviz/DOT/SVG/PNG), with statement/proof edge handling | `result-graph` excels at crisp publication-style dependency figures; `leanmaps` adds interactive semantic zoom, dominator-tree chapters, plumbing folding, trace/directions, and L3 step diffs. Both are deterministic. |
-| **Lean Atlas** | Interactive web dependency graph for project review, with edge classification and human verification workflow | Different workflow goals: `leanmaps` emphasizes compact proof navigation, honest chapter boundaries, semantic zoom tiers, and before/after proof-state diffs without a review/metadata workflow. |
+| **Lean Atlas** | Interactive web dependency graph for project review, with edge classification and human verification workflow | Different workflow goals: `leanmaps` emphasizes compact proof navigation, exact chapter boundaries, semantic zoom tiers, and before/after proof-state diffs without a review/metadata workflow. |
 | **Lean Blueprint** | LaTeX blueprint/plan linking informal statements to Lean declarations, with planning and coverage tracking | Blueprint is plan/coverage oriented and starts from a blueprint; `leanmaps` derives its map directly from the elaborated Lean environment and source `InfoTree` without requiring a blueprint. |
 
 ## Quickstart (Linux)
@@ -105,11 +105,11 @@ lake exe leanmaps --version
 
 - **Byte-identical output**: nodes, edges, clusters, hypotheses, step ordering, and JSON keys are canonically sorted/normalized; repeated extraction of the same sources produces identical bytes (verified with SHA-256 in `pnpm --dir web verify-m2`).
 - **Exact cluster boundaries**: every cluster's `boundaryEdges` equals the exact crossing-edge union for its members, including step nodes attached to clusters.
-- **Honest abstraction**: folding only groups nodes; no real dependency is dropped. Transitive proof edges are marked `isTransitive: true`, not deleted.
+- **Exact abstraction**: folding only groups nodes; no real dependency is dropped. Transitive proof edges are marked `isTransitive: true`, not deleted.
 - **Protected warnings**: `sorry` / `sorryAx` and non-standard axioms are never classified as plumbing or hidden by default; they propagate onto containing clusters and remain visible in the viewer.
 - **Schema is the single contract**: `schema/graph.schema.json`, the Lean serializer (`extractor/LeanMaps/Types.lean`, `Json.lean`), and TypeScript types (`web/src/types.ts`) are updated together (schema version `1.3.0`).
 
-## Current scope & Roadmap (honest v0.1.0)
+## Current scope & Roadmap (v0.1.0)
 
 **Current v0.1.0 scope**
 
