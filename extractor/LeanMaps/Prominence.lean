@@ -54,6 +54,7 @@ private def enrichNode (target : String) (totalNodes : Nat) (fanInMap : NatMap)
     n.role == "sorry" ||
     n.name == "sorryAx" ||
     n.hasSorry ||
+    n.usesNativeDecide ||
     n.nonStandardAxioms.size > 0
   let bottleneck := subtreeSize > 1
   let highProminence := n.isProjectLocal && prominence >= 500

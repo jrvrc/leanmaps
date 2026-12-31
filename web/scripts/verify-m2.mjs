@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -161,6 +161,7 @@ function checkPlumbingSafety(graph, target, nodeMap) {
       node.id === graph.target ||
       node.name === "sorryAx" ||
       node.role === "sorry" ||
+      node.usesNativeDecide ||
       node.role === "axiom" ||
       node.declarationKind === "axiom";
     if (protectedNode) {
@@ -234,7 +235,7 @@ function checkBookkeepingPlumbing(graph, target, nodeMap) {
 }
 
 function checkNodeComprehension(graph, target, nodeMap) {
-  assert.equal(graph.schemaVersion, "2.0.0", `${target}: schemaVersion must be 2.0.0`);
+  assert.equal(graph.schemaVersion, "3.0.0", `${target}: schemaVersion must be 3.0.0`);
   let snippets = 0;
   let signatures = 0;
   for (const node of graph.nodes) {
@@ -294,7 +295,7 @@ function checkNodeComprehension(graph, target, nodeMap) {
     }
   }
 
-  if (target.startsWith("Fixture.")) {
+  if (target === "Fixture.main_theorem") {
     const twice = nodeMap.get("Fixture.twice");
     assert.ok(twice, `${target}: expected Fixture.twice in graph`);
     assert.match(twice.sourceSnippet, /n \+ n/, `${target}: Fixture.twice snippet should show body`);
@@ -309,7 +310,7 @@ function checkNodeComprehension(graph, target, nodeMap) {
     main.sourceSnippet.includes(main.name.split(".").pop()),
     `${target}: target snippet must include its declaration name`,
   );
-  if (target.startsWith("Fixture.")) {
+  if (target === "Fixture.main_theorem") {
     assert.deepEqual(main.signatureParts.binders, ["(n : Nat)"]);
   }
   assert.ok(
@@ -348,7 +349,7 @@ function assertNoEphemeralNames(graph, target) {
 }
 
 function checkProofSteps(graph, target, nodeMap) {
-  assert.equal(graph.schemaVersion, "2.0.0", `${target}: schemaVersion must be 2.0.0`);
+  assert.equal(graph.schemaVersion, "3.0.0", `${target}: schemaVersion must be 3.0.0`);
   const steps = graph.nodes.filter((node) => node.role === "step");
   assert.ok(steps.length > 0, `${target}: expected extracted L3 proof steps`);
 
@@ -419,8 +420,10 @@ function checkProofSteps(graph, target, nodeMap) {
 
   const mainSteps = byParent.get(target) ?? [];
   const haveSteps = mainSteps.filter((step) => step.stepKind === "have");
-  assert.ok(haveSteps.length >= 1, `${target}: expected have steps on target`);
-  if (target.startsWith("Fixture.")) {
+  if (target !== "Fixture.native_wrapper") {
+    assert.ok(haveSteps.length >= 1, `${target}: expected have steps on target`);
+  }
+  if (target === "Fixture.main_theorem") {
     const hshift = haveSteps.find((step) => step.stepName === "hshift");
     assert.ok(hshift, `${target}: expected have hshift step`);
     assert.ok(
@@ -638,6 +641,179 @@ function checkSorryPropagation(graph, nodeMap) {
   );
 }
 
+function isNativeDecideTrustName(name) {
+  return (
+    name === "Lean.ofReduceBool" ||
+    name === "Lean.trustCompiler" ||
+    name.split(".").includes("_native") ||
+    name.includes("_native.native_decide") ||
+    name.includes("_native.nativeDecide")
+  );
+}
+
+function checkTrustBoundaryFlags(graph, target, nodeMap) {
+  const clusterMap = new Map(graph.clusters.map((c) => [c.id, c]));
+  for (const node of graph.nodes) {
+    const trust = node.usesNativeDecide === true;
+    if (trust) {
+      assert.equal(node.isPlumbing, false, `${target}: native_decide node ${node.id} must not be plumbing`);
+      assert.notEqual(node.role, "plumbing", `${target}: native_decide node ${node.id} must not have plumbing role`);
+    }
+    if (isNativeDecideTrustName(node.name)) {
+      assert.equal(node.usesNativeDecide, true, `${target}: compiler-trust axiom ${node.id} must be flagged`);
+      assert.equal(node.isPlumbing, false, `${target}: compiler-trust axiom ${node.id} must not be plumbing`);
+    }
+  }
+  for (const cluster of graph.clusters) {
+    const memberNodes = cluster.memberIds.map((id) => nodeMap.get(id));
+    const expected = memberNodes.some(
+      (n) =>
+        n &&
+        (n.usesNativeDecide === true ||
+          isNativeDecideTrustName(n.name) ||
+          n.axioms.some((a) => isNativeDecideTrustName(a))),
+    );
+    assert.equal(
+      cluster.containsNativeDecide,
+      expected,
+      `${target}: ${cluster.id} containsNativeDecide must equal member trust-flag union`,
+    );
+    if (cluster.containsNativeDecide) {
+      let cursor = cluster;
+      while (cursor) {
+        assert.equal(
+          cursor.containsNativeDecide,
+          true,
+          `${target}: containsNativeDecide failed to propagate to ${cursor.id}`,
+        );
+        cursor = cursor.parentClusterId === null ? null : clusterMap.get(cursor.parentClusterId);
+      }
+    }
+  }
+  if (target === "Fixture.native_wrapper") {
+    const targetNode = nodeMap.get(target);
+    assert.ok(targetNode, `${target}: target node missing`);
+    assert.equal(targetNode.usesNativeDecide, true, `${target}: target must be flagged usesNativeDecide`);
+    assert.equal(targetNode.isPlumbing, false, `${target}: target must not be plumbing`);
+    assert.equal(targetNode.isLandmark, true, `${target}: target must be an L0 landmark`);
+    const trustAxioms = graph.nodes.filter((n) => isNativeDecideTrustName(n.name));
+    assert.ok(trustAxioms.length >= 1, `${target}: expected a compiler-trust native_decide axiom node`);
+    for (const axiomNode of trustAxioms) {
+      assert.equal(axiomNode.role, "axiom", `${target}: trust axiom ${axiomNode.id} role`);
+      assert.equal(axiomNode.isPlumbing, false, `${target}: trust axiom ${axiomNode.id} not plumbing`);
+      assert.ok(graph.landmarks.includes(axiomNode.id), `${target}: trust axiom ${axiomNode.id} must be landmark`);
+    }
+    const root = graph.clusters.find((c) => c.rootId === graph.target);
+    assert.ok(root, `${target}: root cluster missing`);
+    assert.equal(root.containsNativeDecide, true, `${target}: root cluster must contain native_decide trust flag`);
+    console.log(
+      `  i. native_decide trust-boundary flags propagated (${trustAxioms.length} compiler-trust axiom node(s), ${graph.nodes.filter((n) => n.usesNativeDecide).length} flagged node(s)): yes`,
+    );
+  }
+}
+
+function walkFiles(dir, prefix = "") {
+  const out = [];
+  for (const entry of readdirSync(dir).sort()) {
+    const full = `${dir}/${entry}`;
+    const rel = prefix ? `${prefix}/${entry}` : entry;
+    if (statSync(full).isDirectory()) {
+      out.push(...walkFiles(full, rel));
+    } else {
+      out.push(rel);
+    }
+  }
+  return out;
+}
+
+function checkBundlePair(dir1, dir2, graph, target) {
+  const files1 = walkFiles(dir1);
+  const files2 = walkFiles(dir2);
+  assert.deepEqual(files2, files1, `${target}: bundle file lists must match across consecutive runs`);
+  assert.ok(files1.includes("manifest.json"), `${target}: bundle missing manifest.json`);
+  assert.ok(files1.includes("skeleton.json.gz"), `${target}: bundle missing skeleton.json.gz`);
+  const detailFiles = files1.filter((f) => f.startsWith("details/"));
+  assert.ok(detailFiles.length >= 1, `${target}: bundle missing detail shards`);
+  for (const rel of files1) {
+    const b1 = readFileSync(`${dir1}/${rel}`);
+    const b2 = readFileSync(`${dir2}/${rel}`);
+    assert.ok(b1.equals(b2), `${target}: bundle shard ${rel} is not byte-identical across runs`);
+  }
+  const manifest = JSON.parse(readFileSync(`${dir1}/manifest.json`, "utf8"));
+  assert.equal(manifest.bundleFormatVersion, "1.0.0", `${target}: bundle format version`);
+  assert.equal(manifest.schemaVersion, "3.0.0", `${target}: bundle schema version`);
+  assert.equal(manifest.target, target, `${target}: bundle target`);
+  assert.equal(manifest.skeleton.file, "skeleton.json.gz", `${target}: manifest skeleton file`);
+  assert.equal(
+    manifest.skeleton.bytes,
+    statSync(`${dir1}/skeleton.json.gz`).size,
+    `${target}: manifest skeleton bytes`,
+  );
+  assert.equal(manifest.stats.nodeCount, graph.nodes.length, `${target}: manifest stats.nodeCount`);
+  assert.equal(manifest.stats.edgeCount, graph.edges.length, `${target}: manifest stats.edgeCount`);
+  assert.equal(manifest.stats.clusterCount, graph.clusters.length, `${target}: manifest stats.clusterCount`);
+  assert.equal(manifest.modules.length, manifest.stats.moduleCount, `${target}: manifest module count`);
+  for (const mod of manifest.modules) {
+    assert.ok(files1.includes(mod.file), `${target}: manifest module shard ${mod.file} missing`);
+    assert.equal(statSync(`${dir1}/${mod.file}`).size, mod.bytes, `${target}: manifest byte size for ${mod.file}`);
+  }
+  assert.equal(
+    manifest.trustBoundary.usesNativeDecide,
+    graph.nodes.some((n) => n.usesNativeDecide),
+    `${target}: manifest trustBoundary.usesNativeDecide`,
+  );
+  const skeleton = JSON.parse(gunzipSync(readFileSync(`${dir1}/skeleton.json.gz`)).toString("utf8"));
+  assert.equal(skeleton.bundleFormatVersion, "1.0.0", `${target}: skeleton format version`);
+  assert.equal(skeleton.nodes.length, graph.nodes.length, `${target}: skeleton node count`);
+  assert.equal(skeleton.edges.length, graph.edges.length, `${target}: skeleton edge count`);
+  for (const node of skeleton.nodes) {
+    for (const omitted of ["statement", "sourceSnippet", "signatureParts", "stateBefore", "stateAfter", "stateDiff"]) {
+      assert.equal(omitted in node, false, `${target}: skeleton node ${node.id} must omit ${omitted}`);
+    }
+    assert.equal(typeof node.statementPreview, "string", `${target}: skeleton node ${node.id} preview`);
+  }
+  for (const edge of skeleton.edges) {
+    assert.ok(
+      Array.isArray(edge) && edge.length === 3 && edge.every((v) => Number.isInteger(v)),
+      `${target}: skeleton edge must be compact integer tuple`,
+    );
+  }
+  for (const cluster of skeleton.clusters) {
+    assert.equal("memberIds" in cluster, false, `${target}: skeleton cluster must use memberIndices only`);
+    assert.ok(Array.isArray(cluster.memberIndices), `${target}: skeleton cluster memberIndices`);
+    assert.ok(
+      cluster.memberIndices.every((v) => Number.isInteger(v)),
+      `${target}: skeleton cluster memberIndices must be integers`,
+    );
+  }
+  const detailCoverage = new Map();
+  for (const mod of manifest.modules) {
+    const shard = JSON.parse(gunzipSync(readFileSync(`${dir1}/${mod.file}`)).toString("utf8"));
+    assert.equal(shard.bundleFormatVersion, "1.0.0", `${target}: detail shard format version`);
+    assert.equal(shard.module, mod.module, `${target}: detail shard module mismatch`);
+    assert.equal(shard.nodes.length, mod.nodeCount, `${target}: detail shard node count mismatch`);
+    for (const detailNode of shard.nodes) {
+      assert.equal(typeof detailNode.statement, "string", `${target}: detail ${detailNode.id} statement`);
+      const skeletonNode = skeleton.nodes[detailNode.index];
+      assert.ok(skeletonNode, `${target}: detail ${detailNode.id} index out of range`);
+      assert.equal(skeletonNode.id, detailNode.id, `${target}: detail/skeleton id mismatch`);
+      assert.equal(detailCoverage.has(detailNode.index), false, `${target}: duplicate detail index ${detailNode.index}`);
+      detailCoverage.set(detailNode.index, detailNode.id);
+    }
+  }
+  assert.equal(detailCoverage.size, skeleton.nodes.length, `${target}: detail shards must cover every skeleton node`);
+  if (target === "Fixture.native_wrapper") {
+    assert.equal(manifest.trustBoundary.usesNativeDecide, true, `${target}: manifest trust flag`);
+    assert.ok(
+      manifest.l0.landmarks.some((lm) => lm.usesNativeDecide === true),
+      `${target}: L0 summary should include a native_decide landmark`,
+    );
+  }
+  console.log(
+    `  j. bundle --bundle-dir: ${files1.length} shards byte-identical across two runs (manifest ${statSync(`${dir1}/manifest.json`).size} B, skeleton ${statSync(`${dir1}/skeleton.json.gz`).size} B, ${detailFiles.length} detail shards): yes`,
+  );
+}
+
 function printMainSummary(graph) {
   const plumbing = graph.nodes.filter((n) => n.isPlumbing);
   const transitive = graph.edges.filter((e) => e.isTransitive);
@@ -698,6 +874,11 @@ function main() {
       slug: "sorry_theorem",
       projectDir: "../fixtures",
     },
+    {
+      name: "Fixture.native_wrapper",
+      slug: "native_decide",
+      projectDir: "../fixtures",
+    },
   ];
   const graphs = new Map();
 
@@ -706,8 +887,30 @@ function main() {
     const out2 = path.join(tmpDir, `${target.slug}-2.json`);
     const gz1 = path.join(tmpDir, `${target.slug}-1.json.gz`);
     const gz2 = path.join(tmpDir, `${target.slug}-2.json.gz`);
-    console.log(`\n[${target.name}] running extractor twice (raw + gzip)...`);
-    for (const out of [out1, out2, gz1, gz2]) {
+    const bundle1 = path.join(tmpDir, `${target.slug}-bundle-1`);
+    const bundle2 = path.join(tmpDir, `${target.slug}-bundle-2`);
+    console.log(`\n[${target.name}] running extractor twice (raw + gzip + sharded bundle)...`);
+    for (const [out, bundle] of [
+      [out1, bundle1],
+      [out2, bundle2],
+    ]) {
+      run(
+        "lake",
+        [
+          "exe",
+          "leanmaps",
+          target.projectDir,
+          target.name,
+          "--with-steps",
+          "--out",
+          out,
+          "--bundle-dir",
+          bundle,
+        ],
+        { cwd: extractorDir },
+      );
+    }
+    for (const out of [gz1, gz2]) {
       run(
         "lake",
         ["exe", "leanmaps", target.projectDir, target.name, "--with-steps", "--out", out],
@@ -761,6 +964,14 @@ function main() {
     console.log("  c. transitive reduction preserves project-local reachability: yes");
     checkClusters(graph, target.name, nodeMap);
     console.log(`  d. all ${graph.clusters.length} cluster boundaries exact (compact counts verified against on-demand crossing-edge unions): yes`);
+    checkTrustBoundaryFlags(graph, target.name, nodeMap);
+    const bundleValidation = run(
+      "pnpm",
+      ["--dir", "web", "run", "validate-schema", bundle1],
+      { cwd: repoRoot },
+    );
+    assert.match(bundleValidation, /valid bundle:/, `${target.name}: bundle schema validator did not report valid`);
+    checkBundlePair(bundle1, bundle2, graph, target.name);
 
     const noStepsOut = path.join(tmpDir, `${target.slug}-no-steps.json`);
     run(
@@ -774,7 +985,7 @@ function main() {
       false,
       `${target.name}: --no-steps must emit declaration-only graph`,
     );
-    assert.equal(noStepsGraph.schemaVersion, "2.0.0", `${target.name}: --no-steps schemaVersion`);
+    assert.equal(noStepsGraph.schemaVersion, "3.0.0", `${target.name}: --no-steps schemaVersion`);
     const noStepsValidation = run(
       "pnpm",
       ["--dir", "web", "run", "validate-schema", noStepsOut],

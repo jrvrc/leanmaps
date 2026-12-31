@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://leanmaps.local/schema/graph.schema.json",
   "title": "leanmaps dependency graph",
-  "description": "Deterministic unified dependency graph emitted by the leanmaps Lean 4 extractor, including M2 graph analyses (plumbing, transitive reduction, dominators/clusters, prominence with compact on-demand boundary counts), deterministic node comprehension metadata (source snippets and structured signature parts), and Milestone 5 L3 proof steps with before/after states and structured diffs.",
+  "description": "Deterministic unified dependency graph emitted by the leanmaps Lean 4 extractor, including M2 graph analyses (plumbing, transitive reduction, dominators/clusters, prominence with compact on-demand boundary counts), deterministic node comprehension metadata (source snippets and structured signature parts), AI-proof trust-boundary flags (`usesNativeDecide`, `containsNativeDecide`), and Milestone 5 L3 proof steps with before/after states and structured diffs.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -17,8 +17,8 @@
   ],
   "properties": {
     "schemaVersion": {
-      "const": "2.0.0",
-      "description": "Version of this JSON contract. 2.0.0 replaces duplicated cluster boundaryEdges arrays with compact boundaryCounts; exact crossing-edge unions are computed on demand from memberIds + edges."
+      "const": "3.0.0",
+      "description": "Version of this JSON contract. 3.0.0 adds explicit AI-proof trust-boundary flags (`usesNativeDecide` on nodes, `containsNativeDecide` on clusters) for compiler-trust axioms (`Lean.ofReduceBool`, `Lean.trustCompiler`, and Lean 4.37 native_decide auxiliary axioms); 2.0.0 replaced duplicated cluster boundaryEdges arrays with compact boundaryCounts."
     },
     "generator": {
       "const": "leanmaps-extractor",
@@ -111,6 +111,7 @@
         "axioms",
         "nonStandardAxioms",
         "hasSorry",
+        "usesNativeDecide",
         "isPlumbing",
         "plumbingReason",
         "prominence",
@@ -185,9 +186,13 @@
           "type": "boolean",
           "description": "True when the declaration's type or proof depends on sorryAx, or the node itself is sorryAx."
         },
+        "usesNativeDecide": {
+          "type": "boolean",
+          "description": "True when the declaration's type or proof transitively depends on compiler-trust axioms introduced by native_decide (Lean.ofReduceBool, Lean.trustCompiler, or generated `*_native.native_decide.ax*` axioms), or the node itself is such an axiom. Trust-boundary nodes are never plumbing or landmarks-hidden."
+        },
         "isPlumbing": {
           "type": "boolean",
-          "description": "Whether the node is deterministically classified as boilerplate (projection, coercion, external instance, Eq.rec/mp/mpr/trans/symm/refl, congrArg/congrFun/congr, id, rfl, Lean.Name/elaboration/core-tactic bookkeeping, compiler auxiliary). Target, sorry, sorryAx and axioms are never plumbing."
+          "description": "Whether the node is deterministically classified as boilerplate (projection, coercion, external instance, Eq.rec/mp/mpr/trans/symm/refl, congrArg/congrFun/congr, id, rfl, Lean.Name/elaboration/core-tactic bookkeeping, compiler auxiliary). Target, sorry, sorryAx, axioms, and native_decide trust-boundary nodes are never plumbing."
         },
         "plumbingReason": {
           "oneOf": [
@@ -262,7 +267,10 @@
     "goalState": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["hypotheses", "target"],
+      "required": [
+        "hypotheses",
+        "target"
+      ],
       "properties": {
         "caseName": {
           "type": "string",
@@ -272,7 +280,10 @@
         "hypotheses": {
           "type": "array",
           "uniqueItems": true,
-          "items": { "type": "string", "minLength": 1 },
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
           "description": "Canonically sorted local hypotheses, pretty-printed with ephemeral names normalized."
         },
         "target": {
@@ -285,11 +296,15 @@
     "proofState": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["goals"],
+      "required": [
+        "goals"
+      ],
       "properties": {
         "goals": {
           "type": "array",
-          "items": { "$ref": "#/$defs/goalState" },
+          "items": {
+            "$ref": "#/$defs/goalState"
+          },
           "description": "Deterministically sorted proof goals at this point."
         }
       }
@@ -297,11 +312,24 @@
     "hypothesisChange": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "before", "after"],
+      "required": [
+        "name",
+        "before",
+        "after"
+      ],
       "properties": {
-        "name": { "type": "string", "minLength": 1 },
-        "before": { "type": "string", "minLength": 1 },
-        "after": { "type": "string", "minLength": 1 }
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "before": {
+          "type": "string",
+          "minLength": 1
+        },
+        "after": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "proofStateDiff": {
@@ -318,19 +346,33 @@
         "addedHypotheses": {
           "type": "array",
           "uniqueItems": true,
-          "items": { "type": "string", "minLength": 1 }
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "removedHypotheses": {
           "type": "array",
           "uniqueItems": true,
-          "items": { "type": "string", "minLength": 1 }
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "changedHypotheses": {
           "type": "array",
-          "items": { "$ref": "#/$defs/hypothesisChange" }
+          "items": {
+            "$ref": "#/$defs/hypothesisChange"
+          }
         },
-        "goalBefore": { "type": "string", "minLength": 1 },
-        "goalAfter": { "type": "string", "minLength": 1 }
+        "goalBefore": {
+          "type": "string",
+          "minLength": 1
+        },
+        "goalAfter": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "signatureParts": {
@@ -339,16 +381,26 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["binders", "hypotheses", "conclusion"],
+          "required": [
+            "binders",
+            "hypotheses",
+            "conclusion"
+          ],
           "properties": {
             "binders": {
               "type": "array",
-              "items": { "type": "string", "minLength": 1 },
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
               "description": "Pretty-printed non-proposition binders, formatted with Lean binder syntax (e.g. `(n : Nat)`)."
             },
             "hypotheses": {
               "type": "array",
-              "items": { "type": "string", "minLength": 1 },
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
               "description": "Pretty-printed proposition-typed binder hypotheses."
             },
             "conclusion": {
@@ -361,11 +413,17 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["params", "returnType"],
+          "required": [
+            "params",
+            "returnType"
+          ],
           "properties": {
             "params": {
               "type": "array",
-              "items": { "type": "string", "minLength": 1 },
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
               "description": "Pretty-printed parameters, formatted with Lean binder syntax."
             },
             "returnType": {
@@ -420,7 +478,10 @@
         },
         "localScore": {
           "type": "integer",
-          "enum": [0, 1000],
+          "enum": [
+            0,
+            1000
+          ],
           "description": "1000 for project-local declarations, 0 for external declarations."
         },
         "hiddenProofSize": {
@@ -572,7 +633,8 @@
         "childClusterIds",
         "boundaryCounts",
         "containsSorry",
-        "containsNonStandardAxiom"
+        "containsNonStandardAxiom",
+        "containsNativeDecide"
       ],
       "properties": {
         "id": {
@@ -636,6 +698,10 @@
         "containsNonStandardAxiom": {
           "type": "boolean",
           "description": "True if any member uses a non-standard axiom; propagated to all ancestor clusters by set membership."
+        },
+        "containsNativeDecide": {
+          "type": "boolean",
+          "description": "True if any member uses a compiler-trust native_decide axiom; propagated to all ancestor clusters by set membership."
         }
       }
     },

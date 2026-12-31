@@ -3,10 +3,12 @@ import { BUNDLED_GRAPHS } from "../data";
 import type { Graph } from "../types";
 import { computeBoundaryEdges } from "./boundary";
 import {
+  LARGE_EXPANSION_DOM_NODE_THRESHOLD,
   allClusterIds,
   collapseToL1ExpandedClusterIds,
   expandAllClusterIds,
   projectGraph,
+  projectedDomNodeCount,
   toggleClusterExpansion,
   type ProjectedGraph,
 } from "./projection";
@@ -294,6 +296,42 @@ describe("graph projection", () => {
     expect(
       legacy.nodes.some((node) => node.kind === "declaration" && node.isStep),
     ).toBe(false);
+  });
+
+  it("counts rendered DOM nodes for the large-expansion guard", () => {
+    const graph = BUNDLED_GRAPHS.main_theorem;
+    const l1 = project(graph, { expandedClusterIds: collapseToL1ExpandedClusterIds(graph) });
+    const expanded = project(graph);
+    expect(projectedDomNodeCount(l1)).toBe(l1.nodes.length + l1.containers.length);
+    expect(projectedDomNodeCount(expanded)).toBeGreaterThan(projectedDomNodeCount(l1));
+    expect(LARGE_EXPANSION_DOM_NODE_THRESHOLD).toBe(350);
+  });
+
+  it("protects native_decide trust-boundary nodes and surfaces the trust warning", () => {
+    const graph = BUNDLED_GRAPHS.main_theorem;
+    const targetId = graph.target;
+    const nativeGraph: Graph = {
+      ...graph,
+      nodes: graph.nodes.map((node) =>
+        node.id === targetId ? { ...node, usesNativeDecide: true } : node,
+      ),
+      clusters: graph.clusters.map((cluster) =>
+        cluster.memberIds.includes(targetId)
+          ? { ...cluster, containsNativeDecide: true }
+          : cluster,
+      ),
+    };
+    const projected = project(nativeGraph, {
+      showPlumbing: false,
+      showExternal: false,
+    });
+    expect(projected.warnings.containsNativeDecide).toBe(true);
+    expect(projected.representativeByNodeId[targetId]).toBe(targetId);
+    const target = projected.nodes.find((node) => node.id === targetId);
+    expect(target?.kind).toBe("declaration");
+    if (target?.kind === "declaration") {
+      expect(target.containsNativeDecide).toBe(true);
+    }
   });
 
   it("toggleClusterExpansion collapses descendants and re-expands children collapsed", () => {

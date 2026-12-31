@@ -11,16 +11,82 @@ export interface SourceUrlInvalid {
 
 export type SourceUrlValidation = SourceUrlValid | SourceUrlInvalid;
 
-/** Extract the first `source` query parameter from a location search string. */
-export function sourceParamFromSearch(search: string): string | null {
+/** Extract the first query parameter value (e.g. `source` or `bundle`). */
+export function queryParamFromSearch(search: string, name: string): string | null {
   try {
     const params = new URLSearchParams(search);
-    const values = params.getAll("source");
+    const values = params.getAll(name);
     if (values.length === 0) return null;
     return values[0] ?? "";
   } catch {
     return null;
   }
+}
+
+/** Extract the first `source` query parameter from a location search string. */
+export function sourceParamFromSearch(search: string): string | null {
+  return queryParamFromSearch(search, "source");
+}
+
+export function bundleParamFromSearch(search: string): string | null {
+  return queryParamFromSearch(search, "bundle");
+}
+
+export interface BundleUrlValid {
+  ok: true;
+  /** Normalized manifest.json URL. */
+  manifestUrl: string;
+  /** Normalized directory URL containing the bundle. */
+  directoryUrl: string;
+}
+
+export interface BundleUrlInvalid {
+  ok: false;
+  error: string;
+}
+
+export type BundleUrlValidation = BundleUrlValid | BundleUrlInvalid;
+
+/**
+ * Validate a `?bundle=` URL: only absolute http: / https: URLs are allowed.
+ * A URL ending in `/` is treated as the bundle directory; a URL ending in
+ * `.json` is treated as `manifest.json`; other URLs are treated as directories.
+ */
+export function validateBundleUrl(raw: string | null | undefined): BundleUrlValidation {
+  const trimmed = (raw ?? "").trim();
+  if (trimmed.length === 0) {
+    return { ok: false, error: "missing ?bundle= URL" };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return {
+      ok: false,
+      error: `invalid ?bundle= URL "${trimmed}" (must be an absolute http:// or https:// URL)`,
+    };
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return {
+      ok: false,
+      error: `unsupported ?bundle= URL scheme "${parsed.protocol}" (only http: and https: are allowed)`,
+    };
+  }
+  const lowerPath = parsed.pathname.toLowerCase();
+  let manifestUrl: string;
+  let directoryUrl: string;
+  if (lowerPath.endsWith(".json")) {
+    parsed.hash = "";
+    manifestUrl = parsed.href;
+    directoryUrl = new URL("./", parsed).href;
+  } else {
+    const dir = new URL(parsed.href);
+    dir.hash = "";
+    if (!dir.pathname.endsWith("/")) dir.pathname = `${dir.pathname}/`;
+    directoryUrl = dir.href;
+    manifestUrl = new URL("manifest.json", dir).href;
+  }
+  return { ok: true, manifestUrl, directoryUrl };
 }
 
 /**

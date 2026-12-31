@@ -5,10 +5,11 @@
 
 This file summarizes the third-party software used by `leanmaps`. Versions below
 were verified against `web/pnpm-lock.yaml` and the installed packages in
-`web/node_modules/` for the `v0.3.0` release (70 unique package/version entries
+`web/node_modules/` for the `v0.4.0` release (70 unique package/version entries
 scanned via each package's `package.json` `license` field; the dependency set is
-unchanged from `v0.2.0` — gzip support is implemented in pure Lean and gzip
-loading uses the browser's native `DecompressionStream`, with no new packages).
+unchanged from `v0.3.0` — deterministic gzip and sharded bundles are implemented
+in pure Lean, lazy bundle loading uses `fetch`/`DecompressionStream`, and ELKjs
+layout runs in the browser's native Web Worker API, with no new packages).
 The full unmodified
 license text stored in `LICENSES/` is also copied into `web/dist/` by
 `pnpm --dir web build`.

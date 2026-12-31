@@ -1,0 +1,475 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://leanmaps.local/schema/bundle.schema.json",
+  "title": "leanmaps sharded tile bundle (format 1.0.0)",
+  "description": "Validates the three deterministic shard types of a leanmaps --bundle-dir output: manifest.json, skeleton.json.gz (integer-indexed declaration DAG + cluster hierarchy), and details/<module-slug>.json.gz (lazy statement/snippet/signature/L3 proof-step details).",
+  "oneOf": [
+    { "$ref": "#/$defs/manifest" },
+    { "$ref": "#/$defs/skeleton" },
+    { "$ref": "#/$defs/detailShard" }
+  ],
+  "$defs": {
+    "stringArray": {
+      "type": "array",
+      "items": { "type": "string" },
+      "uniqueItems": true
+    },
+    "sourceSpan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "startLine", "startColumn", "endLine", "endColumn"],
+      "properties": {
+        "file": { "type": "string", "minLength": 1 },
+        "startLine": { "type": "integer", "minimum": 1 },
+        "startColumn": { "type": "integer", "minimum": 0 },
+        "endLine": { "type": "integer", "minimum": 1 },
+        "endColumn": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "boundaryCounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "incoming",
+        "outgoing",
+        "incomingProof",
+        "outgoingProof",
+        "incomingType",
+        "outgoingType"
+      ],
+      "properties": {
+        "incoming": { "type": "integer", "minimum": 0 },
+        "outgoing": { "type": "integer", "minimum": 0 },
+        "incomingProof": { "type": "integer", "minimum": 0 },
+        "outgoingProof": { "type": "integer", "minimum": 0 },
+        "incomingType": { "type": "integer", "minimum": 0 },
+        "outgoingType": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "prominenceBreakdown": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dominatorSubtreeSize",
+        "subtreeScore",
+        "proofFanIn",
+        "fanInScore",
+        "localScore",
+        "hiddenProofSize",
+        "statementComplexity",
+        "compressionRatio"
+      ],
+      "properties": {
+        "dominatorSubtreeSize": { "type": "integer", "minimum": 1 },
+        "subtreeScore": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "proofFanIn": { "type": "integer", "minimum": 0 },
+        "fanInScore": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "localScore": { "enum": [0, 1000] },
+        "hiddenProofSize": { "type": "integer", "minimum": 0 },
+        "statementComplexity": { "type": "integer", "minimum": 1 },
+        "compressionRatio": { "type": "integer", "minimum": 0, "maximum": 1000 }
+      }
+    },
+    "signatureParts": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["binders", "hypotheses", "conclusion"],
+          "properties": {
+            "binders": { "type": "array", "items": { "type": "string" } },
+            "hypotheses": { "type": "array", "items": { "type": "string" } },
+            "conclusion": { "type": "string", "minLength": 1 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["params", "returnType"],
+          "properties": {
+            "params": { "type": "array", "items": { "type": "string" } },
+            "returnType": { "type": "string", "minLength": 1 },
+            "bodyPreview": { "type": "string", "minLength": 1 }
+          }
+        }
+      ]
+    },
+    "goalState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hypotheses", "target"],
+      "properties": {
+        "caseName": { "type": "string", "minLength": 1 },
+        "hypotheses": { "type": "array", "items": { "type": "string" } },
+        "target": { "type": "string", "minLength": 1 }
+      }
+    },
+    "proofState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["goals"],
+      "properties": {
+        "goals": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/goalState" }
+        }
+      }
+    },
+    "proofStateDiff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "addedHypotheses",
+        "removedHypotheses",
+        "changedHypotheses",
+        "goalBefore",
+        "goalAfter"
+      ],
+      "properties": {
+        "addedHypotheses": { "$ref": "#/$defs/stringArray" },
+        "removedHypotheses": { "$ref": "#/$defs/stringArray" },
+        "changedHypotheses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "before", "after"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "before": { "type": "string", "minLength": 1 },
+              "after": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "goalBefore": { "type": "string", "minLength": 1 },
+        "goalAfter": { "type": "string", "minLength": 1 }
+      }
+    },
+    "stats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nodeCount",
+        "edgeCount",
+        "clusterCount",
+        "landmarkCount",
+        "plumbingCount",
+        "transitiveEdgeCount",
+        "declarationCount",
+        "stepCount",
+        "moduleCount"
+      ],
+      "properties": {
+        "nodeCount": { "type": "integer", "minimum": 0 },
+        "edgeCount": { "type": "integer", "minimum": 0 },
+        "clusterCount": { "type": "integer", "minimum": 0 },
+        "landmarkCount": { "type": "integer", "minimum": 0 },
+        "plumbingCount": { "type": "integer", "minimum": 0 },
+        "transitiveEdgeCount": { "type": "integer", "minimum": 0 },
+        "declarationCount": { "type": "integer", "minimum": 0 },
+        "stepCount": { "type": "integer", "minimum": 0 },
+        "moduleCount": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "trustBoundary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hasSorry",
+        "containsNonStandardAxiom",
+        "usesNativeDecide",
+        "nonStandardAxiomCount",
+        "usesNativeDecideCount",
+        "compilerTrustAxioms"
+      ],
+      "properties": {
+        "hasSorry": { "type": "boolean" },
+        "containsNonStandardAxiom": { "type": "boolean" },
+        "usesNativeDecide": { "type": "boolean" },
+        "nonStandardAxiomCount": { "type": "integer", "minimum": 0 },
+        "usesNativeDecideCount": { "type": "integer", "minimum": 0 },
+        "compilerTrustAxioms": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        }
+      }
+    },
+    "manifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bundleFormatVersion",
+        "schemaVersion",
+        "generator",
+        "target",
+        "title",
+        "skeleton",
+        "stats",
+        "trustBoundary",
+        "modules",
+        "l0"
+      ],
+      "properties": {
+        "bundleFormatVersion": { "const": "1.0.0" },
+        "schemaVersion": { "const": "3.0.0" },
+        "generator": { "const": "leanmaps-extractor" },
+        "target": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "skeleton": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["file", "bytes"],
+          "properties": {
+            "file": { "const": "skeleton.json.gz" },
+            "bytes": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "stats": { "$ref": "#/$defs/stats" },
+        "trustBoundary": { "$ref": "#/$defs/trustBoundary" },
+        "modules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["module", "file", "bytes", "nodeCount", "isProjectModule"],
+            "properties": {
+              "module": { "type": "string" },
+              "file": { "type": "string", "pattern": "^details/[A-Za-z0-9_.-]+\\.json\\.gz$" },
+              "bytes": { "type": "integer", "minimum": 1 },
+              "nodeCount": { "type": "integer", "minimum": 0 },
+              "isProjectModule": { "type": "boolean" }
+            }
+          }
+        },
+        "l0": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["target", "landmarks"],
+          "properties": {
+            "target": { "type": "string", "minLength": 1 },
+            "landmarks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "index",
+                  "id",
+                  "name",
+                  "role",
+                  "module",
+                  "prominence",
+                  "hasSorry",
+                  "usesNativeDecide"
+                ],
+                "properties": {
+                  "index": { "type": "integer", "minimum": 0 },
+                  "id": { "type": "string", "minLength": 1 },
+                  "name": { "type": "string", "minLength": 1 },
+                  "role": { "type": "string", "minLength": 1 },
+                  "module": { "type": "string" },
+                  "prominence": { "type": "integer", "minimum": 0, "maximum": 1000 },
+                  "hasSorry": { "type": "boolean" },
+                  "usesNativeDecide": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "skeletonNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "id",
+        "name",
+        "role",
+        "declarationKind",
+        "module",
+        "isProjectLocal",
+        "source",
+        "statementPreview",
+        "axioms",
+        "nonStandardAxioms",
+        "hasSorry",
+        "usesNativeDecide",
+        "isPlumbing",
+        "plumbingReason",
+        "prominence",
+        "prominenceBreakdown",
+        "isLandmark"
+      ],
+      "properties": {
+        "index": { "type": "integer", "minimum": 0 },
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "role": { "type": "string", "minLength": 1 },
+        "declarationKind": { "type": "string", "minLength": 1 },
+        "module": { "type": "string" },
+        "isProjectLocal": { "type": "boolean" },
+        "source": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/sourceSpan" }]
+        },
+        "statementPreview": { "type": "string" },
+        "axioms": { "$ref": "#/$defs/stringArray" },
+        "nonStandardAxioms": { "$ref": "#/$defs/stringArray" },
+        "hasSorry": { "type": "boolean" },
+        "usesNativeDecide": { "type": "boolean" },
+        "isPlumbing": { "type": "boolean" },
+        "plumbingReason": {
+          "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1 }]
+        },
+        "prominence": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "prominenceBreakdown": { "$ref": "#/$defs/prominenceBreakdown" },
+        "isLandmark": { "type": "boolean" },
+        "parentIndex": { "type": "integer", "minimum": 0 },
+        "stepKind": { "type": "string", "minLength": 1 },
+        "stepOrder": { "type": "integer", "minimum": 0 },
+        "label": { "type": "string", "minLength": 1 },
+        "stepName": { "type": "string", "minLength": 1 }
+      }
+    },
+    "skeletonCluster": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "rootIndex",
+        "parentClusterIndex",
+        "depth",
+        "memberIndices",
+        "childClusterIndices",
+        "boundaryCounts",
+        "containsSorry",
+        "containsNonStandardAxiom",
+        "containsNativeDecide"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "label": { "type": "string", "minLength": 1 },
+        "rootIndex": { "type": "integer", "minimum": 0 },
+        "parentClusterIndex": {
+          "oneOf": [{ "type": "null" }, { "type": "integer", "minimum": 0 }]
+        },
+        "depth": { "type": "integer", "minimum": 0 },
+        "memberIndices": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0 },
+          "uniqueItems": true
+        },
+        "childClusterIndices": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0 },
+          "uniqueItems": true
+        },
+        "boundaryCounts": { "$ref": "#/$defs/boundaryCounts" },
+        "containsSorry": { "type": "boolean" },
+        "containsNonStandardAxiom": { "type": "boolean" },
+        "containsNativeDecide": { "type": "boolean" }
+      }
+    },
+    "skeleton": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bundleFormatVersion",
+        "schemaVersion",
+        "generator",
+        "target",
+        "nodes",
+        "edges",
+        "landmarks",
+        "clusters",
+        "meta"
+      ],
+      "properties": {
+        "bundleFormatVersion": { "const": "1.0.0" },
+        "schemaVersion": { "const": "3.0.0" },
+        "generator": { "const": "leanmaps-extractor" },
+        "target": { "type": "string", "minLength": 1 },
+        "nodes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/skeletonNode" }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "landmarks": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0 },
+          "uniqueItems": true
+        },
+        "clusters": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/skeletonCluster" }
+        },
+        "meta": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "nodeCount",
+            "edgeCount",
+            "plumbingCount",
+            "transitiveEdgeCount",
+            "clusterCount",
+            "landmarkCount",
+            "modules",
+            "toolchain",
+            "leanVersion"
+          ],
+          "properties": {
+            "nodeCount": { "type": "integer", "minimum": 0 },
+            "edgeCount": { "type": "integer", "minimum": 0 },
+            "plumbingCount": { "type": "integer", "minimum": 0 },
+            "transitiveEdgeCount": { "type": "integer", "minimum": 0 },
+            "clusterCount": { "type": "integer", "minimum": 0 },
+            "landmarkCount": { "type": "integer", "minimum": 0 },
+            "modules": { "$ref": "#/$defs/stringArray" },
+            "toolchain": { "type": "string", "minLength": 1 },
+            "leanVersion": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "detailNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["index", "id", "statement"],
+      "properties": {
+        "index": { "type": "integer", "minimum": 0 },
+        "id": { "type": "string", "minLength": 1 },
+        "statement": { "type": "string" },
+        "sourceSnippet": { "type": "string", "minLength": 1 },
+        "signatureParts": { "$ref": "#/$defs/signatureParts" },
+        "stateBefore": { "$ref": "#/$defs/proofState" },
+        "stateAfter": { "$ref": "#/$defs/proofState" },
+        "stateDiff": { "$ref": "#/$defs/proofStateDiff" }
+      }
+    },
+    "detailShard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bundleFormatVersion", "schemaVersion", "module", "slug", "nodes"],
+      "properties": {
+        "bundleFormatVersion": { "const": "1.0.0" },
+        "schemaVersion": { "const": "3.0.0" },
+        "module": { "type": "string" },
+        "slug": { "type": "string", "minLength": 1 },
+        "nodes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/detailNode" }
+        }
+      }
+    }
+  }
+}

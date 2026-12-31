@@ -31,6 +31,8 @@ import type { ProgressCount } from "../graph/progress";
 import { semanticZoomFor } from "../graph/semanticZoom";
 import { computeTraceHighlight, type TraceTone } from "../graph/trace";
 import {
+  LayoutCancelledError,
+  cancelPendingLayout,
   layoutProjectedGraph,
   type LayoutNode,
   type LayoutResult,
@@ -187,6 +189,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         setShowSlowLayout(false);
       })
       .catch((error: unknown) => {
+        if (error instanceof LayoutCancelledError || (error as { name?: string })?.name === "LayoutCancelledError") {
+          return;
+        }
         if (!cancelled && requestId === requestIdRef.current) {
           window.clearTimeout(slowTimer);
           setShowSlowLayout(false);
@@ -196,6 +201,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     return () => {
       cancelled = true;
       window.clearTimeout(slowTimer);
+      cancelPendingLayout();
     };
   }, [projected, resetKey]);
 

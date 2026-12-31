@@ -19,6 +19,7 @@ function makeNode(overrides: Partial<GraphNode> & { id: string; name: string }):
     axioms: [],
     nonStandardAxioms: [],
     hasSorry: false,
+    usesNativeDecide: false,
     isPlumbing: false,
     plumbingReason: null,
     prominence: 0,

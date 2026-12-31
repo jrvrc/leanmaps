@@ -181,6 +181,54 @@ describe("local JSON graph validation", () => {
     }
   });
 
+  it("requires and normalizes v3 trust-boundary flags (usesNativeDecide / containsNativeDecide)", () => {
+    const graph = cloneMain();
+    const nodes = graph.nodes as Array<Record<string, unknown>>;
+    const clusters = graph.clusters as Array<Record<string, unknown>>;
+    expect(nodes.every((node) => typeof node.usesNativeDecide === "boolean")).toBe(true);
+    expect(clusters.every((cluster) => typeof cluster.containsNativeDecide === "boolean")).toBe(
+      true,
+    );
+
+    const missingNodeFlag = cloneMain();
+    delete (missingNodeFlag.nodes as Array<Record<string, unknown>>)[0]!.usesNativeDecide;
+    const missingNodeResult = validateGraphJson(missingNodeFlag);
+    expect(missingNodeResult.ok).toBe(false);
+    if (!missingNodeResult.ok) {
+      expect(missingNodeResult.errors.some((error) => error.includes("usesNativeDecide"))).toBe(true);
+    }
+
+    const missingClusterFlag = cloneMain();
+    delete (missingClusterFlag.clusters as Array<Record<string, unknown>>)[0]!
+      .containsNativeDecide;
+    const missingClusterResult = validateGraphJson(missingClusterFlag);
+    expect(missingClusterResult.ok).toBe(false);
+    if (!missingClusterResult.ok) {
+      expect(
+        missingClusterResult.errors.some((error) => error.includes("containsNativeDecide")),
+      ).toBe(true);
+    }
+
+    // Legacy v2.0.0 lacks trust flags; the viewer defaults them to false and keeps compact counts.
+    const legacyV2 = cloneMain();
+    legacyV2.schemaVersion = "2.0.0";
+    for (const node of legacyV2.nodes as Array<Record<string, unknown>>) {
+      delete node.usesNativeDecide;
+    }
+    for (const cluster of legacyV2.clusters as Array<Record<string, unknown>>) {
+      delete cluster.containsNativeDecide;
+    }
+    const legacyResult = validateGraphJson(legacyV2);
+    expect(legacyResult.ok).toBe(true);
+    if (legacyResult.ok) {
+      expect(legacyResult.graph.schemaVersion).toBe("2.0.0");
+      expect(legacyResult.graph.nodes.every((node) => node.usesNativeDecide === false)).toBe(true);
+      expect(
+        legacyResult.graph.clusters.every((cluster) => cluster.containsNativeDecide === false),
+      ).toBe(true);
+    }
+  });
+
   it("reports invalid JSON text clearly", () => {
     const result = parseGraphJson("{not json");
     expect(result.ok).toBe(false);

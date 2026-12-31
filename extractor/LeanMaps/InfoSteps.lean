@@ -634,6 +634,7 @@ private def buildStepNodes (decl : Node) (content : String)
       axioms := #[]
       nonStandardAxioms := #[]
       hasSorry := false
+      usesNativeDecide := false
       isPlumbing := false
       plumbingReason := none
       prominence := 0
@@ -650,6 +651,50 @@ private def buildStepNodes (decl : Node) (content : String)
     }
     order := order + 1
   return nodes
+
+/--
+Extract deterministic L3 proof-step nodes for one project module/source file.
+Used by the isolated `--steps-module` worker process so each module's `InfoTree`
+elaboration lives in its own short-lived process and releases all RAM on exit.
+Elaboration failure is swallowed and yields an empty array (graceful fallback).
+-/
+def extractModuleSteps (allNodes : Array Node) (projectRoot : System.FilePath)
+    (moduleName : Name) (relFile : String) : IO (Array Node) := do
+  let declNodes := allNodes.filter fun n =>
+    n.isProjectLocal && n.declarationKind == "theorem" && n.role != "step" &&
+      n.module == moduleName.toString &&
+      match n.source? with
+      | some s => s.file == relFile
+      | none => false
+  if declNodes.isEmpty then
+    return #[]
+  let existingStepParents : StringMap Bool :=
+    allNodes.foldl (init := ({} : StringMap Bool)) fun s n =>
+      if n.role == "step" then
+        match n.parentDecl? with
+        | some p => s.insert p true
+        | none => s
+      else s
+  let result? ← elaborateSourceFile projectRoot relFile moduleName
+  match result? with
+  | none => return #[]
+  | some result =>
+    let mut stepNodes : Array Node := #[]
+    for (cmd, tree) in result.pairs do
+      let cmdSpan? := syntaxSpan? result.fileMap relFile cmd
+      match cmdSpan? with
+      | none => continue
+      | some cmdSpan =>
+        match findDeclarationForCommand declNodes cmdSpan with
+        | none => continue
+        | some decl =>
+          if existingStepParents.contains decl.id then
+            continue
+          let records ← walkInfoTree result.fileMap relFile none tree #[]
+          let candidates := buildCandidates result.fileMap relFile records
+          let built := buildStepNodes decl result.content candidates
+          stepNodes := stepNodes ++ built
+    return stepNodes.qsort fun a b => a.id < b.id
 
 /--
 Collect deterministic internal proof-step nodes for project-local theorem/lemma

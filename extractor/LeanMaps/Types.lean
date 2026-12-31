@@ -87,6 +87,7 @@ structure Node where
   axioms           : Array String
   nonStandardAxioms : Array String
   hasSorry         : Bool
+  usesNativeDecide : Bool
   isPlumbing       : Bool
   plumbingReason   : Option String
   prominence       : Nat
@@ -144,6 +145,7 @@ structure Cluster where
   boundaryCounts         : BoundaryCounts
   containsSorry          : Bool
   containsNonStandardAxiom : Bool
+  containsNativeDecide   : Bool
   deriving Repr, Inhabited
 
 structure GraphMeta where
@@ -169,7 +171,20 @@ structure Graph where
   metaInfo      : GraphMeta
   deriving Repr, Inhabited
 
-def graphSchemaVersion : String := "2.0.0"
+def graphSchemaVersion : String := "3.0.0"
+
+/-- Compiler-trust axioms introduced by `native_decide`. These are part of the
+trust boundary just like `sorryAx` and custom axioms and are never plumbing. -/
+def nativeDecideTrustAxioms : Array String :=
+  #["Lean.ofReduceBool", "Lean.trustCompiler"]
+
+/-- Recognize both modern compiler-trust axioms (`Lean.ofReduceBool`,
+`Lean.trustCompiler`) and the generated auxiliary axiom emitted by Lean 4.37.1's
+`native_decide` (e.g. `Foo._native.native_decide.ax_1_1`). -/
+def isNativeDecideTrustAxiom (name : String) : Bool :=
+  name == "Lean.ofReduceBool" || name == "Lean.trustCompiler" ||
+    (name.splitOn ".").any (fun seg => seg == "_native") ||
+    name.contains "_native.native_decide" || name.contains "_native.nativeDecide"
 
 def graphGenerator : String := "leanmaps-extractor"
 

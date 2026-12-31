@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  bundleParamFromSearch,
   decodeGraphBytes,
   fetchRemoteGraphText,
   isGzipBytes,
   looksLikeGzipSource,
   sourceParamFromSearch,
+  validateBundleUrl,
   validateSourceUrl,
 } from "./remoteSource";
 
@@ -76,6 +78,46 @@ describe("?source= URL validation", () => {
       async () => new Response('{"ok":true}', { status: 200 }),
     );
     expect(text).toBe('{"ok":true}');
+  });
+
+  it("validates ?bundle= URLs and normalizes manifest/directory forms", () => {
+    expect(bundleParamFromSearch("?bundle=https%3A%2F%2Fexample.com%2Fbundle%2F&x=1")).toBe(
+      "https://example.com/bundle/",
+    );
+    expect(bundleParamFromSearch("?x=1")).toBeNull();
+
+    expect(validateBundleUrl("https://example.com/bundle/")).toEqual({
+      ok: true,
+      manifestUrl: "https://example.com/bundle/manifest.json",
+      directoryUrl: "https://example.com/bundle/",
+    });
+    expect(validateBundleUrl("https://example.com/bundle")).toEqual({
+      ok: true,
+      manifestUrl: "https://example.com/bundle/manifest.json",
+      directoryUrl: "https://example.com/bundle/",
+    });
+    expect(validateBundleUrl("https://example.com/bundle/manifest.json")).toEqual({
+      ok: true,
+      manifestUrl: "https://example.com/bundle/manifest.json",
+      directoryUrl: "https://example.com/bundle/",
+    });
+
+    for (const bad of [
+      "",
+      "not a url",
+      "/local/bundle/",
+      "file:///tmp/bundle/manifest.json",
+      "javascript:alert(1)",
+      "data:application/json,{}",
+      "ftp://example.com/bundle/manifest.json",
+    ]) {
+      const result = validateBundleUrl(bad);
+      expect(result.ok, bad).toBe(false);
+      if (!result.ok) expect(result.error.length).toBeGreaterThan(0);
+    }
+    const badScheme = validateBundleUrl("file:///tmp/bundle/manifest.json");
+    expect(badScheme.ok).toBe(false);
+    if (!badScheme.ok) expect(badScheme.error).toMatch(/only http: and https:/);
   });
 
   it("detects and transparently decodes gzip graph bytes", async () => {

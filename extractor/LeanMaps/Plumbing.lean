@@ -1,4 +1,5 @@
 import Lean
+import LeanMaps.Types
 import Lean.Meta.Instances
 import Lean.Meta.Coe
 
@@ -74,7 +75,7 @@ def classify (env : Environment) (target : Name) (name : Name)
     (info : ConstantInfo) (isProjectLocal : Bool) : Option String :=
   if name == target then
     none
-  else if name == ``sorryAx then
+  else if name == ``sorryAx || LeanMaps.isNativeDecideTrustAxiom name.toString then
     none
   else
     match info with

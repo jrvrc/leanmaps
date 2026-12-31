@@ -9,3 +9,4 @@ import LeanMaps.Analysis
 import LeanMaps.InfoSteps
 import LeanMaps.Json
 import LeanMaps.Gzip
+import LeanMaps.Bundle

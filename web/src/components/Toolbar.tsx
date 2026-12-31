@@ -31,6 +31,7 @@ interface ToolbarProps {
   inspectorOpen: boolean;
   onInspectorToggle: () => void;
   onOpenFile: (file: File) => void;
+  onOpenBundleFiles: (files: File[]) => void;
   onNavigate: (id: string) => void;
   progress: ProgressSummary;
   onResetProgress: () => void;
@@ -69,6 +70,7 @@ export function Toolbar({
   inspectorOpen,
   onInspectorToggle,
   onOpenFile,
+  onOpenBundleFiles,
   onNavigate,
   progress,
   onResetProgress,
@@ -78,7 +80,11 @@ export function Toolbar({
   const { stats, warnings } = projected;
   const filesMode = projected.layer === "files";
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const bundleInputRef = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState("");
+  const supportsDirectoryInput =
+    typeof document !== "undefined" &&
+    "webkitdirectory" in document.createElement("input");
 
   const focusTargets = useMemo(() => {
     const targets: Array<{ id: string; label: string }> = [];
@@ -116,6 +122,12 @@ export function Toolbar({
     const file = event.target.files?.[0];
     event.target.value = "";
     if (file) onOpenFile(file);
+  };
+
+  const handleBundleChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (files.length > 0) onOpenBundleFiles(files);
   };
 
   return (
@@ -285,6 +297,28 @@ export function Toolbar({
           className="file-input-hidden"
           onChange={handleFileChange}
         />
+        <button
+          type="button"
+          className="action-button"
+          title="Open a local sharded tile bundle folder (manifest.json + skeleton.json.gz + details/)"
+          onClick={() => bundleInputRef.current?.click()}
+        >
+          Open bundle
+        </button>
+        <input
+          ref={(element) => {
+            bundleInputRef.current = element;
+            if (element && supportsDirectoryInput) {
+              element.setAttribute("webkitdirectory", "");
+              element.setAttribute("directory", "");
+            }
+          }}
+          type="file"
+          multiple
+          accept=".json,.gz,application/json,application/gzip"
+          className="file-input-hidden"
+          onChange={handleBundleChange}
+        />
         <button type="button" className="action-button" onClick={onExpandAll}>
           Expand all
         </button>
@@ -339,6 +373,11 @@ export function Toolbar({
         {warnings.containsSorry ? <span className="warning-chip sorry">contains sorry</span> : null}
         {warnings.containsNonStandardAxiom ? (
           <span className="warning-chip axiom">non-standard axiom</span>
+        ) : null}
+        {warnings.containsNativeDecide ? (
+          <span className="warning-chip trust" title="Depends on compiler-trust native_decide axioms">
+            native_decide
+          </span>
         ) : null}
         <span className="progress-controls" title="Reading progress is stored only in this browser">
           <span className="progress-text">

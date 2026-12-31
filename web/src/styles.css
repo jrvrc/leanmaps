@@ -2954,3 +2954,69 @@ body,
 .file-declaration-chip {
   border-radius: 8px;
 }
+
+/* ---------- v0.4.0: trust flags, bundle lazy details, expansion guard ---------- */
+
+.badge-trust {
+  background: #eef2ff;
+  border-color: #a5b4fc;
+  color: #3730a3;
+}
+
+.warning-chip.trust {
+  background: #eef2ff;
+  border-color: #a5b4fc;
+  color: #3730a3;
+}
+
+.expansion-warning-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  background: #fffbeb;
+  color: #92400e;
+  border-bottom: 1px solid #fcd34d;
+  font-size: 11px;
+  flex-shrink: 0;
+  z-index: 20;
+}
+
+.expansion-warning-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.inspector-detail-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 10px 0;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e40af;
+  font-size: 10.5px;
+}
+
+.inspector-detail-status.has-error {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+.inspector-detail-spinner {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid #bfdbfe;
+  border-top-color: #2563eb;
+  animation: leanmaps-spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+.inspector-detail-status code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+}

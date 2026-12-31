@@ -17,6 +17,7 @@ const STEP_NODE: GraphNode = {
   axioms: [],
   nonStandardAxioms: [],
   hasSorry: false,
+  usesNativeDecide: false,
   isPlumbing: false,
   plumbingReason: null,
   prominence: 0,

@@ -59,14 +59,16 @@ private def countBoundary (g : Graph) (memberSet : BoolMap) : BoundaryCounts :=
         { acc with incoming := acc.incoming + 1, incomingType := acc.incomingType + 1 }
 
 private def nodeMemberFlags (nodeMap : Std.TreeMap String Node)
-    (members : Array String) : Bool × Bool :=
-  members.foldl (init := (false, false)) fun (sorryFlag, axiomFlag) id =>
+    (members : Array String) : Bool × Bool × Bool :=
+  members.foldl (init := (false, false, false)) fun (sorryFlag, axiomFlag, nativeFlag) id =>
     match nodeMap.get? id with
-    | none => (sorryFlag, axiomFlag)
+    | none => (sorryFlag, axiomFlag, nativeFlag)
     | some n =>
       let sorryHere := n.hasSorry || n.role == "sorry" || n.name == "sorryAx"
       let axiomHere := n.nonStandardAxioms.size > 0
-      (sorryFlag || sorryHere, axiomFlag || axiomHere)
+      let nativeHere := n.usesNativeDecide || isNativeDecideTrustAxiom n.name ||
+        n.axioms.any isNativeDecideTrustAxiom
+      (sorryFlag || sorryHere, axiomFlag || axiomHere, nativeFlag || nativeHere)
 
 private def sortedMembers (xs : Array String) : Array String :=
   xs.qsort (fun a b => a < b) |>.foldl (init := #[]) fun acc x =>
@@ -264,6 +266,7 @@ private partial def emitTrees (g : Graph) (nodeMap : Std.TreeMap String Node)
         boundaryCounts := BoundaryCounts.empty
         containsSorry := false
         containsNonStandardAxiom := false
+        containsNativeDecide := false
       }
       let cmap := sub.cmap.insert groupId cluster
       emitTrees g nodeMap parentId rest cmap (childClusters.push groupId) directNodes
@@ -386,7 +389,8 @@ def build (g : Graph) (di : Dominators.Info) : Array Cluster :=
         | none => none
       else none
     let members := sortedMembers (baseMembers ++ ownedSteps)
-    let (containsSorry, containsNonStandardAxiom) := nodeMemberFlags nodeMap members
+    let (containsSorry, containsNonStandardAxiom, containsNativeDecide) :=
+      nodeMemberFlags nodeMap members
     let label := match nodeMap.get? rootId with
       | some n =>
         if !n.name.isEmpty then n.name
@@ -404,6 +408,7 @@ def build (g : Graph) (di : Dominators.Info) : Array Cluster :=
       boundaryCounts := BoundaryCounts.empty
       containsSorry := containsSorry
       containsNonStandardAxiom := containsNonStandardAxiom
+      containsNativeDecide := containsNativeDecide
     }
   let baseMap : ClusterMap := baseClusters.foldl (init := ({} : ClusterMap)) fun m c =>
     m.insert c.id c
@@ -423,13 +428,15 @@ def build (g : Graph) (di : Dominators.Info) : Array Cluster :=
   let finalized := finalMap.toArray.map fun (id, c) =>
     let memberSet := c.memberIds.foldl (init := ({} : BoolMap)) fun s mid => s.insert mid true
     let boundaryCounts := countBoundary g memberSet
-    let (containsSorry, containsNonStandardAxiom) := nodeMemberFlags nodeMap c.memberIds
+    let (containsSorry, containsNonStandardAxiom, containsNativeDecide) :=
+      nodeMemberFlags nodeMap c.memberIds
     { c with
       depth := clusterDepths finalMap fuel id
       childClusterIds := sortedMembers c.childClusterIds
       boundaryCounts := boundaryCounts
       containsSorry := containsSorry
-      containsNonStandardAxiom := containsNonStandardAxiom }
+      containsNonStandardAxiom := containsNonStandardAxiom
+      containsNativeDecide := containsNativeDecide }
   finalized.qsort fun a b => a.id < b.id
 
 def apply (g : Graph) (di : Dominators.Info) : Graph :=

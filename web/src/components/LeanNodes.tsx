@@ -11,13 +11,15 @@ function stop(event: MouseEvent) {
 function WarningBadges({
   sorry,
   nonStandard,
+  nativeDecide = false,
   compact = false,
 }: {
   sorry: boolean;
   nonStandard: boolean;
+  nativeDecide?: boolean;
   compact?: boolean;
 }) {
-  if (!sorry && !nonStandard) return null;
+  if (!sorry && !nonStandard && !nativeDecide) return null;
   return (
     <span className={`warning-badge-group ${compact ? "compact" : ""}`}>
       {sorry ? (
@@ -28,6 +30,11 @@ function WarningBadges({
       {nonStandard ? (
         <span className="badge badge-axiom" title="Depends on a non-standard axiom">
           {compact ? "non-std axiom" : "non-standard axiom"}
+        </span>
+      ) : null}
+      {nativeDecide ? (
+        <span className="badge badge-trust" title="Depends on compiler-trust native_decide axioms">
+          {compact ? "native_decide" : "uses native_decide"}
         </span>
       ) : null}
     </span>
@@ -124,6 +131,7 @@ export function DeclarationNode({ data, selected }: NodeProps<LeanFlowNode>) {
         <WarningBadges
           sorry={projected.containsSorry}
           nonStandard={projected.containsNonStandardAxiom}
+          nativeDecide={projected.containsNativeDecide}
           compact
         />
       </div>
@@ -186,6 +194,7 @@ export function ClusterSummaryNode({ data, selected }: NodeProps<LeanFlowNode>) 
         <WarningBadges
           sorry={projected.containsSorry}
           nonStandard={projected.containsNonStandardAxiom}
+          nativeDecide={projected.containsNativeDecide}
           compact
         />
       </div>
@@ -260,6 +269,7 @@ export function ClusterContainerNode({ data }: NodeProps<LeanFlowNode>) {
         <WarningBadges
           sorry={projected.containsSorry}
           nonStandard={projected.containsNonStandardAxiom}
+          nativeDecide={projected.containsNativeDecide}
           compact
         />
         <button
@@ -314,6 +324,7 @@ export function FileNode({ data, selected }: NodeProps<LeanFlowNode>) {
         <WarningBadges
           sorry={projected.containsSorry}
           nonStandard={projected.containsNonStandardAxiom}
+          nativeDecide={projected.containsNativeDecide}
           compact
         />
       </div>

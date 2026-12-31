@@ -5,11 +5,24 @@ import {
   BUNDLED_GRAPHS,
   type BundledGraphKey,
 } from "./data";
+import {
+  createLocalBundleReader,
+  createRemoteBundleReader,
+  loadBundleDetailShard,
+  loadBundleFromReader,
+  mergeDetailShard,
+  normalizeLocalBundlePaths,
+  type BundleLoadResult,
+  type BundleManifest,
+  type BundleReader,
+} from "./graph/bundle";
 import { projectFilesGraph } from "./graph/filesProjection";
 import {
+  LARGE_EXPANSION_DOM_NODE_THRESHOLD,
   collapseToL1ExpandedClusterIds,
   expandAllClusterIds,
   projectGraph,
+  projectedDomNodeCount,
   toggleClusterExpansion,
   type LayerMode,
   type MapLayerMode,
@@ -23,9 +36,11 @@ import {
   type StorageLike,
 } from "./graph/progress";
 import {
+  bundleParamFromSearch,
   decodeGraphBytes,
   fetchRemoteGraphText,
   sourceParamFromSearch,
+  validateBundleUrl,
   validateSourceUrl,
 } from "./graph/remoteSource";
 import { updateTraceSelection } from "./graph/trace";
@@ -40,6 +55,14 @@ type GraphKey = BundledGraphKey | "custom";
 interface CustomGraph {
   name: string;
   graph: Graph;
+}
+
+interface ActiveBundleState {
+  manifest: BundleManifest;
+  reader: BundleReader;
+  loadedModules: Set<string>;
+  loadingModules: Set<string>;
+  detailErrors: Record<string, string>;
 }
 
 function browserStorage(): StorageLike | null {
@@ -60,6 +83,13 @@ export default function App() {
   const [graphKey, setGraphKey] = useState<GraphKey>("sqrt2_irrational");
   const [customGraph, setCustomGraph] = useState<CustomGraph | null>(null);
   const [customRevision, setCustomRevision] = useState(0);
+  const [activeBundle, setActiveBundle] = useState<ActiveBundleState | null>(null);
+  const bundleTokenRef = useRef(0);
+  const bundleInflightRef = useRef<Map<string, Promise<void>>>(new Map());
+  const [pendingLargeExpansion, setPendingLargeExpansion] = useState<{
+    expanded: string[];
+    nodeCount: number;
+  } | null>(null);
 
   const resolvedGraph: Graph =
     graphKey === "custom" && customGraph
@@ -142,6 +172,12 @@ export default function App() {
   const graphRevisionKey =
     graphKey === "custom" ? `custom:${customRevision}:${customGraph?.name ?? ""}` : graphKey;
 
+  const clearActiveBundle = useCallback(() => {
+    bundleTokenRef.current += 1;
+    bundleInflightRef.current.clear();
+    setActiveBundle(null);
+  }, []);
+
   const resetForGraph = useCallback((nextGraph: Graph, nextKey: GraphKey) => {
     setGraphKey(nextKey);
     setExpandedClusterIds(collapseToL1ExpandedClusterIds(nextGraph));
@@ -149,7 +185,33 @@ export default function App() {
     setTraceSelection([]);
     setErrorMessage(null);
     setFileFilter(null);
+    setPendingLargeExpansion(null);
   }, []);
+
+  const applyBundleLoaded = useCallback(
+    (name: string, loaded: BundleLoadResult, reader: BundleReader) => {
+      bundleTokenRef.current += 1;
+      bundleInflightRef.current.clear();
+      setActiveBundle({
+        manifest: loaded.manifest,
+        reader,
+        loadedModules: new Set(),
+        loadingModules: new Set(),
+        detailErrors: {},
+      });
+      setCustomGraph({ name: `${loaded.manifest.title} (bundle)`, graph: loaded.graph });
+      setCustomRevision((revision) => revision + 1);
+      setGraphKey("custom");
+      setExpandedClusterIds(collapseToL1ExpandedClusterIds(loaded.graph));
+      setSelectedId(null);
+      setTraceSelection([]);
+      setErrorMessage(null);
+      setFileFilter(null);
+      setPendingLargeExpansion(null);
+      void name;
+    },
+    [],
+  );
 
   const handleGraphChange = useCallback(
     (key: string) => {
@@ -159,9 +221,10 @@ export default function App() {
         return;
       }
       if (!BUNDLED_GRAPH_KEYS.includes(key as BundledGraphKey)) return;
+      clearActiveBundle();
       resetForGraph(BUNDLED_GRAPHS[key as BundledGraphKey], key as BundledGraphKey);
     },
-    [customGraph, resetForGraph],
+    [clearActiveBundle, customGraph, resetForGraph],
   );
 
   const loadGraphText = useCallback(
@@ -173,6 +236,7 @@ export default function App() {
         setErrorMessage(`Could not open ${fileName}: ${shown}${more}`);
         return false;
       }
+      clearActiveBundle();
       setCustomGraph({ name: fileName, graph: result.graph });
       setCustomRevision((revision) => revision + 1);
       setGraphKey("custom");
@@ -183,11 +247,12 @@ export default function App() {
       setFileFilter(null);
       return true;
     },
-    [],
+    [clearActiveBundle],
   );
 
   // Optional ?source=<http(s) URL> remote graph loading on page load.
   useEffect(() => {
+    if (bundleParamFromSearch(window.location.search) !== null) return;
     const source = sourceParamFromSearch(window.location.search);
     if (source === null) return;
     const validation = validateSourceUrl(source);
@@ -214,6 +279,146 @@ export default function App() {
       cancelled = true;
     };
   }, [loadGraphText]);
+
+  // Optional ?bundle=<http(s) manifest/directory URL> lazy tile bundle loading.
+  useEffect(() => {
+    const bundleParam = bundleParamFromSearch(window.location.search);
+    if (bundleParam === null) return;
+    const validation = validateBundleUrl(bundleParam);
+    if (!validation.ok) {
+      setErrorMessage(`Could not load ?bundle= graph: ${validation.error}`);
+      return;
+    }
+    let cancelled = false;
+    setSourceLoadingUrl(validation.manifestUrl);
+    const reader = createRemoteBundleReader(validation.manifestUrl);
+    void loadBundleFromReader(reader)
+      .then((loaded) => {
+        if (cancelled) return;
+        applyBundleLoaded(validation.directoryUrl, loaded, reader);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        const detail = error instanceof Error ? error.message : String(error);
+        setErrorMessage(`Could not load remote bundle: ${detail}`);
+      })
+      .finally(() => {
+        if (!cancelled) setSourceLoadingUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [applyBundleLoaded]);
+
+  const handleOpenBundleFiles = useCallback(
+    async (files: File[]) => {
+      try {
+        const descriptors = files.map((file) => ({
+          name: file.name,
+          relativePath:
+            (file as File & { webkitRelativePath?: string }).webkitRelativePath ?? "",
+        }));
+        const normalized = normalizeLocalBundlePaths(descriptors);
+        if (!normalized.has("manifest.json")) {
+          setErrorMessage(
+            "Could not open local bundle: the selected folder/files do not include manifest.json",
+          );
+          return;
+        }
+        const fileMap = new Map<string, File>();
+        for (const [relativePath, index] of normalized) {
+          const file = files[index];
+          if (file) fileMap.set(relativePath, file);
+        }
+        const reader = createLocalBundleReader(fileMap);
+        const loaded = await loadBundleFromReader(reader);
+        applyBundleLoaded("local bundle", loaded, reader);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        setErrorMessage(`Could not open local bundle: ${detail}`);
+      }
+    },
+    [applyBundleLoaded],
+  );
+
+  const loadBundleModule = useCallback(
+    (moduleName: string) => {
+      if (!activeBundle) return;
+      if (
+        activeBundle.loadedModules.has(moduleName) ||
+        activeBundle.loadingModules.has(moduleName) ||
+        bundleInflightRef.current.has(moduleName)
+      ) {
+        return;
+      }
+      const bundle = activeBundle;
+      const token = bundleTokenRef.current;
+      setActiveBundle((previous) =>
+        previous && previous.manifest === bundle.manifest
+          ? {
+              ...previous,
+              loadingModules: new Set(previous.loadingModules).add(moduleName),
+            }
+          : previous,
+      );
+      const promise = loadBundleDetailShard(bundle.reader, bundle.manifest, moduleName)
+        .then((shard) => {
+          if (token !== bundleTokenRef.current) return;
+          setCustomGraph((previous) =>
+            previous
+              ? { ...previous, graph: mergeDetailShard(previous.graph, shard) }
+              : previous,
+          );
+          setActiveBundle((previous) => {
+            if (!previous || previous.manifest !== bundle.manifest) return previous;
+            const loadedModules = new Set(previous.loadedModules);
+            loadedModules.add(moduleName);
+            const loadingModules = new Set(previous.loadingModules);
+            loadingModules.delete(moduleName);
+            const detailErrors = { ...previous.detailErrors };
+            delete detailErrors[moduleName];
+            return { ...previous, loadedModules, loadingModules, detailErrors };
+          });
+        })
+        .catch((error: unknown) => {
+          if (token !== bundleTokenRef.current) return;
+          const detail = error instanceof Error ? error.message : String(error);
+          setActiveBundle((previous) => {
+            if (!previous || previous.manifest !== bundle.manifest) return previous;
+            const loadingModules = new Set(previous.loadingModules);
+            loadingModules.delete(moduleName);
+            return {
+              ...previous,
+              loadingModules,
+              detailErrors: { ...previous.detailErrors, [moduleName]: detail },
+            };
+          });
+          setErrorMessage(`Could not load detail shard for module "${moduleName}": ${detail}`);
+        })
+        .finally(() => {
+          bundleInflightRef.current.delete(moduleName);
+        });
+      bundleInflightRef.current.set(moduleName, promise);
+    },
+    [activeBundle],
+  );
+
+  // Lazy-fetch details when a node is selected in the inspector.
+  useEffect(() => {
+    if (!activeBundle || !selectedId) return;
+    const node = resolvedGraph.nodes.find((candidate) => candidate.id === selectedId);
+    if (node) loadBundleModule(node.module);
+  }, [activeBundle, loadBundleModule, resolvedGraph, selectedId]);
+
+  // Lazy-fetch details for rendered L3 step nodes when steps are expanded.
+  useEffect(() => {
+    if (!activeBundle || !showSteps) return;
+    const modules = new Set<string>();
+    for (const node of projected.nodes) {
+      if (node.kind === "declaration" && node.isStep) modules.add(node.node.module);
+    }
+    for (const moduleName of [...modules].sort()) loadBundleModule(moduleName);
+  }, [activeBundle, loadBundleModule, projected, showSteps]);
 
   const handleOpenFile = useCallback(
     async (file: File) => {
@@ -251,8 +456,35 @@ export default function App() {
   );
 
   const handleExpandAll = useCallback(() => {
-    setExpandedClusterIds(expandAllClusterIds(resolvedGraph));
-  }, [resolvedGraph]);
+    const next = expandAllClusterIds(resolvedGraph);
+    if (layer !== "files") {
+      const nextProjected = projectGraph({
+        graph: resolvedGraph,
+        layer,
+        showPlumbing,
+        showTransitive,
+        showExternal,
+        showSteps,
+        fileFilter,
+        expandedClusterIds: next,
+      });
+      const count = projectedDomNodeCount(nextProjected);
+      if (count > LARGE_EXPANSION_DOM_NODE_THRESHOLD) {
+        setPendingLargeExpansion({ expanded: next, nodeCount: count });
+        return;
+      }
+    }
+    setPendingLargeExpansion(null);
+    setExpandedClusterIds(next);
+  }, [
+    fileFilter,
+    layer,
+    resolvedGraph,
+    showExternal,
+    showPlumbing,
+    showSteps,
+    showTransitive,
+  ]);
 
   const handleCollapseToL1 = useCallback(() => {
     setExpandedClusterIds(collapseToL1ExpandedClusterIds(resolvedGraph));
@@ -369,6 +601,29 @@ export default function App() {
     setFileFilter(null);
   }, []);
 
+  const selectedGraphNode = useMemo(() => {
+    if (!selectedId) return null;
+    if (
+      selectedId.startsWith("file:") ||
+      selectedId.startsWith("folder:") ||
+      selectedId.startsWith("cluster:")
+    ) {
+      return null;
+    }
+    return resolvedGraph.nodes.find((node) => node.id === selectedId) ?? null;
+  }, [resolvedGraph, selectedId]);
+
+  const detailStatus = useMemo(() => {
+    if (!activeBundle || !selectedGraphNode) return null;
+    const moduleName = selectedGraphNode.module;
+    return {
+      module: moduleName,
+      loaded: activeBundle.loadedModules.has(moduleName),
+      loading: activeBundle.loadingModules.has(moduleName),
+      error: activeBundle.detailErrors[moduleName] ?? null,
+    };
+  }, [activeBundle, selectedGraphNode]);
+
   return (
     <div className="app">
       <Toolbar
@@ -395,6 +650,7 @@ export default function App() {
         inspectorOpen={inspectorOpen}
         onInspectorToggle={() => setInspectorOpen((open) => !open)}
         onOpenFile={(file) => void handleOpenFile(file)}
+        onOpenBundleFiles={(files) => void handleOpenBundleFiles(files)}
         onNavigate={handleNavigate}
         progress={progress}
         onResetProgress={handleResetProgress}
@@ -404,7 +660,7 @@ export default function App() {
       {sourceLoadingUrl ? (
         <div className="loading-banner" role="status" aria-live="polite">
           <span className="loading-banner-spinner" aria-hidden="true" />
-          <span>Loading graph from {sourceLoadingUrl}…</span>
+          <span>Loading graph/bundle from {sourceLoadingUrl}…</span>
         </div>
       ) : null}
       {errorMessage ? (
@@ -419,6 +675,32 @@ export default function App() {
             onClick={() => setErrorMessage(null)}
           >
             Dismiss
+          </button>
+        </div>
+      ) : null}
+      {pendingLargeExpansion ? (
+        <div className="expansion-warning-banner" role="alertdialog" aria-label="Large expansion warning">
+          <span className="expansion-warning-text">
+            Expand all would render <strong>{pendingLargeExpansion.nodeCount}</strong> nodes at once
+            (above the {LARGE_EXPANSION_DOM_NODE_THRESHOLD}-node guard). Consider expanding one
+            chapter at a time, or use <strong>Find</strong> / <strong>Files</strong> instead.
+          </span>
+          <button
+            type="button"
+            className="action-button"
+            onClick={() => {
+              setExpandedClusterIds(pendingLargeExpansion.expanded);
+              setPendingLargeExpansion(null);
+            }}
+          >
+            Expand anyway
+          </button>
+          <button
+            type="button"
+            className="action-button"
+            onClick={() => setPendingLargeExpansion(null)}
+          >
+            Cancel
           </button>
         </div>
       ) : null}
@@ -452,6 +734,7 @@ export default function App() {
             understoodIds={understoodIds}
             onToggleUnderstood={handleToggleUnderstood}
             onOpenFileInMap={handleOpenFileInMap}
+            detailStatus={detailStatus}
           />
         ) : null}
       </div>

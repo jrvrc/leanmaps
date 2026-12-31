@@ -61,6 +61,7 @@ export interface ProjectedDeclarationNode {
   isStep: boolean;
   containsSorry: boolean;
   containsNonStandardAxiom: boolean;
+  containsNativeDecide: boolean;
 }
 
 export interface ProjectedClusterSummaryNode {
@@ -75,6 +76,7 @@ export interface ProjectedClusterSummaryNode {
   prominence: number;
   containsSorry: boolean;
   containsNonStandardAxiom: boolean;
+  containsNativeDecide: boolean;
 }
 
 export interface ProjectedFileNode {
@@ -91,6 +93,7 @@ export interface ProjectedFileNode {
   declarationCount: number;
   containsSorry: boolean;
   containsNonStandardAxiom: boolean;
+  containsNativeDecide: boolean;
   isTargetFile: boolean;
   prominence: number;
 }
@@ -113,6 +116,7 @@ export interface ProjectedContainer {
   prominence: number;
   containsSorry: boolean;
   containsNonStandardAxiom: boolean;
+  containsNativeDecide: boolean;
 }
 
 export interface ProjectedFolderContainer {
@@ -166,6 +170,7 @@ export interface ProjectionStats {
 export interface ProjectionWarnings {
   containsSorry: boolean;
   containsNonStandardAxiom: boolean;
+  containsNativeDecide: boolean;
 }
 
 export interface ProjectedGraph {
@@ -204,7 +209,13 @@ export function isProtectedNode(graph: Graph, node: GraphNode): boolean {
     node.hasSorry || node.role === "sorry" || node.name === "sorryAx" || node.id === "sorryAx";
   const isAxiom =
     node.role === "axiom" || node.declarationKind === "axiom";
-  return node.id === graph.target || node.name === graph.target || isSorry || isAxiom;
+  return (
+    node.id === graph.target ||
+    node.name === graph.target ||
+    isSorry ||
+    isAxiom ||
+    node.usesNativeDecide
+  );
 }
 
 export function isNodeVisible(graph: Graph, node: GraphNode, options: {
@@ -277,6 +288,14 @@ export function collapseToL1ExpandedClusterIds(graph: Graph): string[] {
 
 export function expandAllClusterIds(graph: Graph): string[] {
   return allClusterIds(graph);
+}
+
+/** Threshold above which expanding all chapters should warn before rendering. */
+export const LARGE_EXPANSION_DOM_NODE_THRESHOLD = 350;
+
+/** Number of React Flow DOM nodes a projection would render (cards + containers). */
+export function projectedDomNodeCount(projected: ProjectedGraph): number {
+  return projected.nodes.length + projected.containers.length;
 }
 
 /**
@@ -403,6 +422,7 @@ export function projectGraph(options: ProjectionOptions): ProjectedGraph {
       containsSorry:
         node.hasSorry || node.role === "sorry" || node.name === "sorryAx" || node.id === "sorryAx",
       containsNonStandardAxiom: node.nonStandardAxioms.length > 0,
+      containsNativeDecide: node.usesNativeDecide,
     };
     projectedNodes.push(projected);
     representative.set(node.id, node.id);
@@ -422,6 +442,7 @@ export function projectGraph(options: ProjectionOptions): ProjectedGraph {
       prominence: rootNode?.prominence ?? 0,
       containsSorry: cluster.containsSorry,
       containsNonStandardAxiom: cluster.containsNonStandardAxiom,
+      containsNativeDecide: cluster.containsNativeDecide,
     };
     projectedNodes.push(projected);
     for (const memberId of [...cluster.memberIds].sort(compareStrings)) {
@@ -446,6 +467,7 @@ export function projectGraph(options: ProjectionOptions): ProjectedGraph {
         prominence: rootNode?.prominence ?? 0,
         containsSorry: cluster.containsSorry,
         containsNonStandardAxiom: cluster.containsNonStandardAxiom,
+        containsNativeDecide: cluster.containsNativeDecide,
       });
       for (const memberId of directMembers.get(cluster.id) ?? []) {
         if (!visibleNodeIds.has(memberId)) continue;
@@ -555,6 +577,7 @@ export function projectGraph(options: ProjectionOptions): ProjectedGraph {
   const containsNonStandardAxiom = graph.nodes.some(
     (node) => node.nonStandardAxioms.length > 0,
   );
+  const containsNativeDecide = graph.nodes.some((node) => node.usesNativeDecide);
 
   return {
     layer,
@@ -583,7 +606,7 @@ export function projectGraph(options: ProjectionOptions): ProjectedGraph {
       bundledEdgeCount: projectedEdges.filter((edge) => edge.count > 1).length,
       representedOriginalEdgeCount,
     },
-    warnings: { containsSorry, containsNonStandardAxiom },
+    warnings: { containsSorry, containsNonStandardAxiom, containsNativeDecide },
   };
 }
 

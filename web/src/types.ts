@@ -1,4 +1,4 @@
-// TypeScript mirror of schema/graph.schema.json (extractor emits 2.0.0; older 1.1/1.2/1.3 JSON is accepted and normalized).
+// TypeScript mirror of schema/graph.schema.json (extractor emits 3.0.0; older 1.1/1.2/1.3/2.0 JSON is accepted and normalized).
 
 export type NodeRole =
   | "theorem"
@@ -105,6 +105,8 @@ export interface GraphNode {
   axioms: string[];
   nonStandardAxioms: string[];
   hasSorry: boolean;
+  /** True when the declaration depends on a compiler-trust native_decide axiom. */
+  usesNativeDecide: boolean;
   isPlumbing: boolean;
   plumbingReason: string | null;
   /** Deterministic integer scale 0..1000. */
@@ -159,6 +161,7 @@ export interface Cluster {
   boundaryEdges?: BoundaryEdge[];
   containsSorry: boolean;
   containsNonStandardAxiom: boolean;
+  containsNativeDecide: boolean;
 }
 
 export interface GraphMeta {
@@ -174,7 +177,7 @@ export interface GraphMeta {
 }
 
 export interface Graph {
-  schemaVersion: "1.1.0" | "1.2.0" | "1.3.0" | "2.0.0";
+  schemaVersion: "1.1.0" | "1.2.0" | "1.3.0" | "2.0.0" | "3.0.0";
   generator: "leanmaps-extractor";
   target: string;
   nodes: GraphNode[];

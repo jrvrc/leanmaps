@@ -227,6 +227,16 @@ private def collectAxiomMap (env : Environment) (nodes : Array RawNode) :
 private def isStandardAxiom (name : Name) : Bool :=
   name == ``propext || name == ``Quot.sound || name == ``Classical.choice
 
+private def isNativeDecideTrustName (name : Name) : Bool :=
+  isNativeDecideTrustAxiom name.toString
+
+private def hasDirectTrustAxiom (info : ConstantInfo) : Bool :=
+  isNativeDecideTrustName info.name ||
+  info.type.getUsedConstants.any isNativeDecideTrustName ||
+  match info.value? (allowOpaque := true) with
+  | some v => v.getUsedConstants.any isNativeDecideTrustName
+  | none => false
+
 private def hasDirectSorry (info : ConstantInfo) : Bool :=
   info.type.getUsedConstants.contains ``sorryAx ||
   match info.value? (allowOpaque := true) with
@@ -442,16 +452,22 @@ private def collectNodeMetadata (env : Environment) (nodes : Array RawNode)
 helpers, and axiom collector. -/
 def finalizeGraph (env : Environment) (raw : RawGraph) (projectRoot : System.FilePath)
     (projectModules : Array Name) (toolchain : String) : IO Graph := do
-  let plumbingInfo := raw.nodes.map fun rn =>
-    let plumbing? := Plumbing.classify env raw.target rn.name rn.info rn.isProjectLocal
+  let axiomMap ← collectAxiomMap env raw.nodes
+  let usesNativeFlags : Array Bool := raw.nodes.map fun rn =>
+    let axiomNames := axiomMap.find? rn.name |>.getD #[]
+    isNativeDecideTrustName rn.name ||
+      hasDirectTrustAxiom rn.info || axiomNames.any isNativeDecideTrustName
+  let plumbingInfo := Array.zipWith (fun (rn : RawNode) (usesNative : Bool) =>
+    let plumbing? :=
+      if usesNative then none
+      else Plumbing.classify env raw.target rn.name rn.info rn.isProjectLocal
     let role := match plumbing? with
       | some _ => "plumbing"
       | none => rn.role
-    (plumbing?, role)
+    (plumbing?, role)) raw.nodes usesNativeFlags
   let roles := plumbingInfo.map (·.2)
   let metadata ← collectNodeMetadata env raw.nodes roles
   let sourceSnippets ← raw.nodes.mapM (sourceSnippetForNode projectRoot)
-  let axiomMap ← collectAxiomMap env raw.nodes
   let mut nodes : Array Node := #[]
   for i in [:raw.nodes.size] do
     let rn := raw.nodes[i]!
@@ -462,6 +478,7 @@ def finalizeGraph (env : Environment) (raw : RawGraph) (projectRoot : System.Fil
     let nonStandardStrings := sortStrings <|
       (axiomNames.filter fun a => !isStandardAxiom a && a != ``sorryAx).map Name.toString
     let hasSorry := rn.name == ``sorryAx || hasDirectSorry rn.info || axiomNames.contains ``sorryAx
+    let usesNativeDecide := usesNativeFlags[i]!
     let isPlumbing := match plumbing? with
       | some _ => true
       | none => false
@@ -479,6 +496,7 @@ def finalizeGraph (env : Environment) (raw : RawGraph) (projectRoot : System.Fil
       axioms := axiomStrings
       nonStandardAxioms := nonStandardStrings
       hasSorry := hasSorry
+      usesNativeDecide := usesNativeDecide
       isPlumbing := isPlumbing
       plumbingReason := plumbing?
       prominence := 0

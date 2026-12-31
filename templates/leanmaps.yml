@@ -7,10 +7,12 @@
 # What it does:
 #   1. Builds your Lean project (using the toolchain pinned in lean-toolchain).
 #   2. Checks out and builds the leanmaps extractor at LEANMAPS_REF.
-#   3. Extracts THEOREM into a deterministic gzipped graph (graph.json.gz).
-#   4. Builds the open-source leanmaps viewer and publishes both to Pages.
-#      The landing page redirects to the viewer with ?source=<graph.json.gz>,
-#      so the map opens directly in the viewer. No server or LLM is involved.
+#   3. Extracts THEOREM into a deterministic gzipped graph (graph.json.gz)
+#      and an integer-indexed sharded tile bundle (bundle/).
+#   4. Builds the open-source leanmaps viewer and publishes them to Pages.
+#      The landing page redirects to the viewer with ?bundle=<bundle/> for
+#      lazy detail loading (single-file ?source=<graph.json.gz> also works).
+#      No server or LLM is involved.
 #
 # Toolchain matching (important):
 #   The extractor loads oleans compiled by your project, so your project's
@@ -49,7 +51,7 @@ env:
   PROJECT_DIR: "."
   # Optional: pin the leanmaps tool repository (owner/repo) and ref.
   LEANMAPS_REPO: "jrvrc/leanmaps"
-  LEANMAPS_REF: "v0.3.0"
+  LEANMAPS_REF: "v0.4.0"
   LEANMAPS_TOOL_DIR: ".leanmaps-tool"
   SITE_DIR: "_site"
 
@@ -98,7 +100,7 @@ jobs:
           cd "$LEANMAPS_TOOL_DIR/extractor"
           lake build
 
-      - name: Extract deterministic graph.json.gz
+      - name: Extract deterministic graph.json.gz and sharded bundle
         shell: bash
         run: |
           mkdir -p "$SITE_DIR"
@@ -106,10 +108,11 @@ jobs:
           project_root="$(cd "$PROJECT_DIR" && pwd)"
           cd "$LEANMAPS_TOOL_DIR/extractor"
           lake exe leanmaps "$project_root" "$THEOREM" --with-steps \
-            --out "$workspace_root/$SITE_DIR/graph.json.gz"
+            --out "$workspace_root/$SITE_DIR/graph.json.gz" \
+            --bundle-dir "$workspace_root/$SITE_DIR/bundle"
           cd "$workspace_root"
-          ls -lh "$SITE_DIR/graph.json.gz"
-          sha256sum "$SITE_DIR/graph.json.gz"
+          ls -lh "$SITE_DIR/graph.json.gz" "$SITE_DIR/bundle/manifest.json"
+          sha256sum "$SITE_DIR/graph.json.gz" "$SITE_DIR/bundle/manifest.json" "$SITE_DIR/bundle/skeleton.json.gz"
 
       - name: Set up Node.js and pnpm for the viewer
         uses: actions/setup-node@v4
@@ -129,7 +132,7 @@ jobs:
           mkdir -p "$SITE_DIR/viewer"
           cp -R "$LEANMAPS_TOOL_DIR/web/dist/." "$SITE_DIR/viewer/"
 
-      - name: Write Pages landing page (redirects to viewer?source=...)
+      - name: Write Pages landing page (redirects to viewer?bundle=...)
         shell: bash
         run: |
           cat > "$SITE_DIR/index.html" <<'HTML'
@@ -147,16 +150,18 @@ jobs:
             <body>
               <p>Opening this proof map in the leanmaps viewer…</p>
               <p>
-                <a id="link" href="./viewer/index.html">Open viewer manually</a>
+                <a id="bundle-link" href="./viewer/index.html">Open viewer manually</a>
+                · <a id="source-link" href="./viewer/index.html">Open single-file graph</a>
               </p>
               <script>
                 const base = new URL("./", window.location.href);
+                const bundleUrl = new URL("bundle/", base).href;
                 const graphUrl = new URL("graph.json.gz", base).href;
-                const viewerUrl =
-                  new URL("viewer/index.html", base).href +
-                  "?source=" +
-                  encodeURIComponent(graphUrl);
-                document.getElementById("link").href = viewerUrl;
+                const viewerBase = new URL("viewer/index.html", base).href;
+                const viewerUrl = viewerBase + "?bundle=" + encodeURIComponent(bundleUrl);
+                const singleUrl = viewerBase + "?source=" + encodeURIComponent(graphUrl);
+                document.getElementById("bundle-link").href = viewerUrl;
+                document.getElementById("source-link").href = singleUrl;
                 window.location.replace(viewerUrl);
               </script>
             </body>

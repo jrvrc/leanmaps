@@ -26,6 +26,12 @@ interface InspectorProps {
   understoodIds: ReadonlySet<string>;
   onToggleUnderstood: (id: string) => void;
   onOpenFileInMap: (fileKey: string, declarationId?: string | null) => void;
+  detailStatus?: {
+    module: string;
+    loaded: boolean;
+    loading: boolean;
+    error: string | null;
+  } | null;
 }
 
 function labelFor(projected: ProjectedGraph, id: string): string {
@@ -376,6 +382,11 @@ function DeclarationInspector({
           {node.nonStandardAxioms.length > 0 ? (
             <span className="badge badge-axiom">non-standard axiom</span>
           ) : null}
+          {node.usesNativeDecide ? (
+            <span className="badge badge-trust" title="Depends on compiler-trust native_decide axioms">
+              native_decide
+            </span>
+          ) : null}
         </div>
         <div className="inspector-name">{node.name}</div>
         <div className="inspector-subname">{node.module}</div>
@@ -500,6 +511,10 @@ function DeclarationInspector({
                 ))}
               </span>
             )}
+          </dd>
+          <dt>usesNativeDecide</dt>
+          <dd className={node.usesNativeDecide ? "text-warning" : ""}>
+            {node.usesNativeDecide ? "true" : "false"}
           </dd>
           <dt>nonStandardAxioms</dt>
           <dd>
@@ -691,6 +706,9 @@ function ClusterInspector({
           {cluster.containsNonStandardAxiom ? (
             <span className="badge badge-axiom">non-standard axiom</span>
           ) : null}
+          {cluster.containsNativeDecide ? (
+            <span className="badge badge-trust">native_decide</span>
+          ) : null}
         </div>
         <div className="inspector-name">{cluster.label}</div>
         <div className="inspector-subname">{cluster.id}</div>
@@ -723,6 +741,10 @@ function ClusterInspector({
           <dt>nonStandardAxiom</dt>
           <dd className={cluster.containsNonStandardAxiom ? "text-warning" : ""}>
             {cluster.containsNonStandardAxiom ? "true" : "false"}
+          </dd>
+          <dt>containsNativeDecide</dt>
+          <dd className={cluster.containsNativeDecide ? "text-warning" : ""}>
+            {cluster.containsNativeDecide ? "true" : "false"}
           </dd>
         </dl>
       </section>
@@ -924,6 +946,7 @@ export function Inspector({
   understoodIds,
   onToggleUnderstood,
   onOpenFileInMap,
+  detailStatus,
 }: InspectorProps) {
   const selectedNode = selectedId ? findNodeById(projected, selectedId) : undefined;
   const selectedContainer =
@@ -1022,6 +1045,24 @@ export function Inspector({
           onChange={(event) => onWorkspaceRootChange(event.target.value)}
         />
       </details>
+      {detailStatus && !detailStatus.loaded ? (
+        <div
+          className={`inspector-detail-status ${detailStatus.error ? "has-error" : ""}`}
+          role="status"
+          aria-live="polite"
+        >
+          {detailStatus.error ? (
+            <span>Detail shard failed: {detailStatus.error}</span>
+          ) : (
+            <>
+              <span className="inspector-detail-spinner" aria-hidden="true" />
+              <span>
+                Loading details for <code>{detailStatus.module || "(unknown module)"}</code>…
+              </span>
+            </>
+          )}
+        </div>
+      ) : null}
       {onClose ? (
         <button
           type="button"

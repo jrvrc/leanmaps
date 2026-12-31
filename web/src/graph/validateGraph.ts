@@ -52,7 +52,8 @@ const STEP_KINDS = new Set([
   "branch",
   "tactic",
 ]);
-const SUPPORTED_SCHEMA_VERSIONS = new Set(["1.1.0", "1.2.0", "1.3.0", "2.0.0"]);
+const SUPPORTED_SCHEMA_VERSIONS = new Set(["1.1.0", "1.2.0", "1.3.0", "2.0.0", "3.0.0"]);
+const LEGACY_BOUNDARY_EDGE_VERSIONS = new Set(["1.1.0", "1.2.0", "1.3.0"]);
 const BOUNDARY_DIRECTIONS = new Set(["outgoing", "incoming"]);
 
 function isObject(value: unknown): value is JsonObject {
@@ -320,7 +321,12 @@ function validateProofStateDiff(value: unknown, path: string, errors: string[]):
   checkString(value.goalAfter, `${path}/goalAfter`, errors, { minLength: 1 });
 }
 
-function validateNode(value: unknown, path: string, errors: string[]): void {
+function validateNode(
+  value: unknown,
+  path: string,
+  errors: string[],
+  schemaVersion: string,
+): void {
   if (!isObject(value)) {
     addError(errors, path, "must be an object");
     return;
@@ -353,8 +359,16 @@ function validateNode(value: unknown, path: string, errors: string[]): void {
     "stateAfter",
     "stateDiff",
   ] as const;
-  const keys = [...requiredKeys, "sourceSnippet", "signatureParts", ...stepKeys] as const;
-  checkKeys(value, keys, requiredKeys, path, errors);
+  const keys = [
+    ...requiredKeys,
+    "sourceSnippet",
+    "signatureParts",
+    "usesNativeDecide",
+    ...stepKeys,
+  ] as const;
+  const requiredForVersion =
+    schemaVersion === "3.0.0" ? [...requiredKeys, "usesNativeDecide"] : requiredKeys;
+  checkKeys(value, keys, requiredForVersion, path, errors);
   checkString(value.id, `${path}/id`, errors, { minLength: 1 });
   checkString(value.name, `${path}/name`, errors, { minLength: 1 });
   if (typeof value.role !== "string" || !ROLES.has(value.role)) {
@@ -379,6 +393,9 @@ function validateNode(value: unknown, path: string, errors: string[]): void {
   checkStringArray(value.axioms, `${path}/axioms`, errors, { unique: true });
   checkStringArray(value.nonStandardAxioms, `${path}/nonStandardAxioms`, errors, { unique: true });
   checkBoolean(value.hasSorry, `${path}/hasSorry`, errors);
+  if ("usesNativeDecide" in value) {
+    checkBoolean(value.usesNativeDecide, `${path}/usesNativeDecide`, errors);
+  }
   checkBoolean(value.isPlumbing, `${path}/isPlumbing`, errors);
   if (value.plumbingReason !== null) {
     checkString(value.plumbingReason, `${path}/plumbingReason`, errors, { minLength: 1 });
@@ -503,7 +520,7 @@ function validateCluster(
     addError(errors, path, "must be an object");
     return;
   }
-  const legacy = schemaVersion !== "2.0.0";
+  const legacyBoundaryEdges = LEGACY_BOUNDARY_EDGE_VERSIONS.has(schemaVersion);
   const baseKeys = [
     "id",
     "label",
@@ -513,10 +530,21 @@ function validateCluster(
     "memberIds",
     "childClusterIds",
   ] as const;
-  const tailKeys = ["containsSorry", "containsNonStandardAxiom"] as const;
-  const boundaryKey = legacy ? "boundaryEdges" : "boundaryCounts";
+  const tailKeys = [
+    "containsSorry",
+    "containsNonStandardAxiom",
+    "containsNativeDecide",
+  ] as const;
+  const boundaryKey = legacyBoundaryEdges ? "boundaryEdges" : "boundaryCounts";
   const keys = [...baseKeys, boundaryKey, ...tailKeys] as const;
-  checkKeys(value, keys, keys, path, errors);
+  const required = [
+    ...baseKeys,
+    boundaryKey,
+    "containsSorry",
+    "containsNonStandardAxiom",
+    ...(schemaVersion === "3.0.0" ? ["containsNativeDecide"] : []),
+  ] as const;
+  checkKeys(value, keys, required, path, errors);
   checkString(value.id, `${path}/id`, errors, { minLength: 1 });
   checkString(value.label, `${path}/label`, errors, { minLength: 1 });
   checkString(value.rootId, `${path}/rootId`, errors, { minLength: 1 });
@@ -529,7 +557,7 @@ function validateCluster(
     minLength: 1,
     unique: true,
   });
-  if (legacy) {
+  if (legacyBoundaryEdges) {
     if (!Array.isArray(value.boundaryEdges)) {
       addError(errors, `${path}/boundaryEdges`, "must be an array");
     } else {
@@ -542,6 +570,9 @@ function validateCluster(
   }
   checkBoolean(value.containsSorry, `${path}/containsSorry`, errors);
   checkBoolean(value.containsNonStandardAxiom, `${path}/containsNonStandardAxiom`, errors);
+  if ("containsNativeDecide" in value) {
+    checkBoolean(value.containsNativeDecide, `${path}/containsNativeDecide`, errors);
+  }
 }
 
 function validateMeta(value: unknown, path: string, errors: string[]): void {
@@ -600,7 +631,7 @@ export function validateGraphJson(input: unknown): GraphValidationResult {
     addError(
       errors,
       "/schemaVersion",
-      'must equal "1.1.0", "1.2.0", "1.3.0", or "2.0.0"',
+      'must equal "1.1.0", "1.2.0", "1.3.0", "2.0.0", or "3.0.0"',
     );
   }
   const schemaVersion = typeof input.schemaVersion === "string" ? input.schemaVersion : "";
@@ -615,7 +646,7 @@ export function validateGraphJson(input: unknown): GraphValidationResult {
   } else {
     input.nodes.forEach((node, index) => {
       const path = `/nodes/${index}`;
-      validateNode(node, path, errors);
+      validateNode(node, path, errors, schemaVersion);
       if (isObject(node) && typeof node.id === "string") {
         if (nodeIds.has(node.id)) addError(errors, `${path}/id`, "duplicate node id");
         nodeIds.add(node.id);
@@ -717,21 +748,41 @@ export function validateGraphJson(input: unknown): GraphValidationResult {
 
   if (errors.length > 0) return { ok: false, errors };
   const graph = input as unknown as Graph;
-  if (schemaVersion === "2.0.0") {
+  if (schemaVersion === "3.0.0") {
     return { ok: true, graph };
   }
-  // Backward compatibility: legacy v1.x clusters carry full boundaryEdges lists.
-  // Normalize them to compact boundaryCounts and drop the duplicated edge copies.
+  // Backward compatibility:
+  // - v1.x clusters carry full boundaryEdges lists: normalize them to compact
+  //   boundaryCounts and drop the duplicated edge copies.
+  // - pre-3.0.0 graphs lack trust-boundary flags: default them to false.
   const normalizedClusters = graph.clusters.map((cluster) => {
+    if (!LEGACY_BOUNDARY_EDGE_VERSIONS.has(schemaVersion)) {
+      return {
+        ...cluster,
+        boundaryEdges: undefined,
+        containsNativeDecide: Boolean(cluster.containsNativeDecide),
+      };
+    }
     const legacyEdges = Array.isArray(cluster.boundaryEdges)
       ? (cluster.boundaryEdges as BoundaryEdge[])
       : [];
     const boundaryCounts: BoundaryCounts = countsFromBoundaryEdges(legacyEdges);
     const { boundaryEdges: _legacyBoundaryEdges, ...rest } = cluster;
     void _legacyBoundaryEdges;
-    return { ...rest, boundaryCounts };
+    return {
+      ...rest,
+      boundaryCounts,
+      containsNativeDecide: Boolean(cluster.containsNativeDecide),
+    };
   });
-  return { ok: true, graph: { ...graph, clusters: normalizedClusters } };
+  const normalizedNodes = graph.nodes.map((node) => ({
+    ...node,
+    usesNativeDecide: Boolean(node.usesNativeDecide),
+  }));
+  return {
+    ok: true,
+    graph: { ...graph, nodes: normalizedNodes, clusters: normalizedClusters },
+  };
 }
 
 /** Parse JSON text and validate it against the graph shape. */

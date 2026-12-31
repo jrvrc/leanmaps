@@ -82,6 +82,7 @@ export function projectFilesGraph(graph: Graph): ProjectedGraph {
       modules: Set<string>;
       containsSorry: boolean;
       containsNonStandardAxiom: boolean;
+      containsNativeDecide: boolean;
       isTargetFile: boolean;
       prominence: number;
     }
@@ -101,6 +102,7 @@ export function projectFilesGraph(graph: Graph): ProjectedGraph {
         modules: new Set(),
         containsSorry: false,
         containsNonStandardAxiom: false,
+        containsNativeDecide: false,
         isTargetFile: false,
         prominence: 0,
       };
@@ -113,6 +115,7 @@ export function projectFilesGraph(graph: Graph): ProjectedGraph {
       group.containsSorry = true;
     }
     if (node.nonStandardAxioms.length > 0) group.containsNonStandardAxiom = true;
+    if (node.usesNativeDecide) group.containsNativeDecide = true;
     if (node.id === graph.target || node.name === graph.target) group.isTargetFile = true;
     if (node.prominence > group.prominence) group.prominence = node.prominence;
   }
@@ -156,6 +159,7 @@ export function projectFilesGraph(graph: Graph): ProjectedGraph {
         declarationCount: declarations.length,
         containsSorry: group.containsSorry,
         containsNonStandardAxiom: group.containsNonStandardAxiom,
+        containsNativeDecide: group.containsNativeDecide,
         isTargetFile: group.isTargetFile,
         prominence: group.prominence,
       };
@@ -259,6 +263,7 @@ export function projectFilesGraph(graph: Graph): ProjectedGraph {
   const containsNonStandardAxiom = graph.nodes.some(
     (node) => node.nonStandardAxioms.length > 0,
   );
+  const containsNativeDecide = graph.nodes.some((node) => node.usesNativeDecide);
   const bundledEdgeCount = edges.filter((edge) => edge.count > 1).length;
   const representedOriginalEdgeCount = edges.reduce((sum, edge) => sum + edge.count, 0);
 
@@ -291,7 +296,7 @@ export function projectFilesGraph(graph: Graph): ProjectedGraph {
       fileCount: fileNodes.length,
       folderCount: containers.length,
     },
-    warnings: { containsSorry, containsNonStandardAxiom },
+    warnings: { containsSorry, containsNonStandardAxiom, containsNativeDecide },
   };
 }
 

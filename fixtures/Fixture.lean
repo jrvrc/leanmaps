@@ -117,4 +117,12 @@ theorem sorry_theorem (n : Nat) :
   rw [hshift]
   sorry
 
+/-- Native-decision target: exercises compiler-trust axiom detection. -/
+theorem native_checked : (2 : Nat) + 2 = 4 := by
+  native_decide
+
+/-- Wrapper propagating a `native_decide` trust-boundary dependency. -/
+theorem native_wrapper : (2 : Nat) + 2 = 4 :=
+  native_checked
+
 end Fixture

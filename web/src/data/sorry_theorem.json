@@ -1,7 +1,8 @@
 {"target": "Fixture.sorry_theorem",
- "schemaVersion": "2.0.0",
+ "schemaVersion": "3.0.0",
  "nodes":
- [{"statement": "Bool",
+ [{"usesNativeDecide": false,
+   "statement": "Bool",
    "source": null,
    "role": "external",
    "prominenceBreakdown":
@@ -25,7 +26,8 @@
    "hasSorry": false,
    "declarationKind": "constructor",
    "axioms": []},
-  {"statement": "{α : Sort u_1} → α → α → Prop",
+  {"usesNativeDecide": false,
+   "statement": "{α : Sort u_1} → α → α → Prop",
    "source": null,
    "role": "external",
    "prominenceBreakdown":
@@ -49,7 +51,8 @@
    "hasSorry": false,
    "declarationKind": "inductive",
    "axioms": []},
-  {"statement": "{α β : Sort u} → α = β → β → α",
+  {"usesNativeDecide": false,
+   "statement": "{α β : Sort u} → α = β → β → α",
    "source": null,
    "role": "plumbing",
    "prominenceBreakdown":
@@ -73,7 +76,8 @@
    "hasSorry": false,
    "declarationKind": "definition",
    "axioms": []},
-  {"statement": "Nat → Nat",
+  {"usesNativeDecide": false,
+   "statement": "Nat → Nat",
    "sourceSnippet": "def quad (n : Nat) : Nat := twice (twice n)",
    "source":
    {"startLine": 14,
@@ -107,7 +111,8 @@
    "hasSorry": false,
    "declarationKind": "definition",
    "axioms": []},
-  {"statement": "Nat → Nat",
+  {"usesNativeDecide": false,
+   "statement": "Nat → Nat",
    "sourceSnippet": "def shift (n : Nat) : Nat := n + 1",
    "source":
    {"startLine": 17,
@@ -139,7 +144,8 @@
    "hasSorry": false,
    "declarationKind": "definition",
    "axioms": []},
-  {"statement": "∀ (n : Nat), Fixture.shift n = n + 1",
+  {"usesNativeDecide": false,
+   "statement": "∀ (n : Nat), Fixture.shift n = n + 1",
    "sourceSnippet": "axiom shift_eq_axiom (n : Nat) : shift n = n + 1",
    "source":
    {"startLine": 106,
@@ -173,7 +179,8 @@
    "hasSorry": false,
    "declarationKind": "axiom",
    "axioms": ["Fixture.shift_eq_axiom"]},
-  {"statement": "∀ (n : Nat), Fixture.shift n = n + 1",
+  {"usesNativeDecide": false,
+   "statement": "∀ (n : Nat), Fixture.shift n = n + 1",
    "sourceSnippet":
    "theorem shift_eq_from_axiom (n : Nat) : shift n = n + 1 :=\n  shift_eq_axiom n",
    "source":
@@ -208,7 +215,8 @@
    "hasSorry": false,
    "declarationKind": "theorem",
    "axioms": ["Fixture.shift_eq_axiom"]},
-  {"statement":
+  {"usesNativeDecide": false,
+   "statement":
    "∀ (n : Nat), Fixture.quad (Fixture.shift n) = Fixture.twice (Fixture.twice (n + 1))",
    "sourceSnippet":
    "theorem sorry_theorem (n : Nat) :\n    quad (shift n) = twice (twice (n + 1)) := by\n  have hshift : shift n = n + 1 := shift_eq_from_axiom n\n  rw [hshift]\n  sorry",
@@ -245,7 +253,8 @@
    "hasSorry": true,
    "declarationKind": "theorem",
    "axioms": ["Fixture.shift_eq_axiom", "sorryAx"]},
-  {"stepOrder": 0,
+  {"usesNativeDecide": false,
+   "stepOrder": 0,
    "stepName": "hshift",
    "stepKind": "have",
    "statement": "have hshift : shift n = n + 1 := shift_eq_from_axiom n",
@@ -294,7 +303,8 @@
    "hasSorry": false,
    "declarationKind": "step",
    "axioms": []},
-  {"stepOrder": 1,
+  {"usesNativeDecide": false,
+   "stepOrder": 1,
    "stepKind": "tactic",
    "statement": "rw [hshift]",
    "stateDiff":
@@ -342,7 +352,8 @@
    "hasSorry": false,
    "declarationKind": "step",
    "axioms": []},
-  {"stepOrder": 2,
+  {"usesNativeDecide": false,
+   "stepOrder": 2,
    "stepKind": "tactic",
    "statement": "sorry",
    "stateDiff":
@@ -387,7 +398,8 @@
    "hasSorry": false,
    "declarationKind": "step",
    "axioms": []},
-  {"statement": "Nat → Nat",
+  {"usesNativeDecide": false,
+   "statement": "Nat → Nat",
    "sourceSnippet": "def twice (n : Nat) : Nat := n + n",
    "source":
    {"startLine": 11,
@@ -419,7 +431,8 @@
    "hasSorry": false,
    "declarationKind": "definition",
    "axioms": []},
-  {"statement":
+  {"usesNativeDecide": false,
+   "statement":
    "{α : Type u} → {β : Type v} → {γ : outParam (Type w)} → [self : HAdd α β γ] → α → β → γ",
    "source": null,
    "role": "plumbing",
@@ -444,7 +457,8 @@
    "hasSorry": false,
    "declarationKind": "definition",
    "axioms": []},
-  {"statement": "Type",
+  {"usesNativeDecide": false,
+   "statement": "Type",
    "source": null,
    "role": "plumbing",
    "prominenceBreakdown":
@@ -468,7 +482,8 @@
    "hasSorry": false,
    "declarationKind": "inductive",
    "axioms": []},
-  {"statement": "Lean.Name",
+  {"usesNativeDecide": false,
+   "statement": "Lean.Name",
    "source": null,
    "role": "plumbing",
    "prominenceBreakdown":
@@ -492,7 +507,8 @@
    "hasSorry": false,
    "declarationKind": "constructor",
    "axioms": []},
-  {"statement": "Lean.Name → Nat → Lean.Name",
+  {"usesNativeDecide": false,
+   "statement": "Lean.Name → Nat → Lean.Name",
    "source": null,
    "role": "plumbing",
    "prominenceBreakdown":
@@ -516,7 +532,8 @@
    "hasSorry": false,
    "declarationKind": "constructor",
    "axioms": []},
-  {"statement": "Lean.Name → String → Lean.Name",
+  {"usesNativeDecide": false,
+   "statement": "Lean.Name → String → Lean.Name",
    "source": null,
    "role": "plumbing",
    "prominenceBreakdown":
@@ -540,7 +557,8 @@
    "hasSorry": false,
    "declarationKind": "constructor",
    "axioms": []},
-  {"statement": "Type",
+  {"usesNativeDecide": false,
+   "statement": "Type",
    "source": null,
    "role": "external",
    "prominenceBreakdown":
@@ -564,7 +582,8 @@
    "hasSorry": false,
    "declarationKind": "inductive",
    "axioms": []},
-  {"statement": "{α : Type u} → (x : Nat) → [self : OfNat α x] → α",
+  {"usesNativeDecide": false,
+   "statement": "{α : Type u} → (x : Nat) → [self : OfNat α x] → α",
    "source": null,
    "role": "plumbing",
    "prominenceBreakdown":
@@ -588,7 +607,8 @@
    "hasSorry": false,
    "declarationKind": "definition",
    "axioms": []},
-  {"statement":
+  {"usesNativeDecide": false,
+   "statement":
    "∀ {α : Sort u} {β : Sort v} {a₁ a₂ : α} (f : α → β), a₁ = a₂ → f a₁ = f a₂",
    "source": null,
    "role": "plumbing",
@@ -613,7 +633,8 @@
    "hasSorry": false,
    "declarationKind": "theorem",
    "axioms": []},
-  {"statement": "{α : Sort u} → α → α",
+  {"usesNativeDecide": false,
+   "statement": "{α : Sort u} → α → α",
    "source": null,
    "role": "plumbing",
    "prominenceBreakdown":
@@ -637,7 +658,8 @@
    "hasSorry": false,
    "declarationKind": "definition",
    "axioms": []},
-  {"statement": "Add Nat",
+  {"usesNativeDecide": false,
+   "statement": "Add Nat",
    "source": null,
    "role": "plumbing",
    "prominenceBreakdown":
@@ -661,7 +683,8 @@
    "hasSorry": false,
    "declarationKind": "definition",
    "axioms": []},
-  {"statement": "{α : Type u_1} → [Add α] → HAdd α α α",
+  {"usesNativeDecide": false,
+   "statement": "{α : Type u_1} → [Add α] → HAdd α α α",
    "source": null,
    "role": "plumbing",
    "prominenceBreakdown":
@@ -685,7 +708,8 @@
    "hasSorry": false,
    "declarationKind": "definition",
    "axioms": []},
-  {"statement": "(n : Nat) → OfNat Nat n",
+  {"usesNativeDecide": false,
+   "statement": "(n : Nat) → OfNat Nat n",
    "source": null,
    "role": "plumbing",
    "prominenceBreakdown":
@@ -709,7 +733,8 @@
    "hasSorry": false,
    "declarationKind": "definition",
    "axioms": []},
-  {"statement": "(α : Sort u) → Bool → α",
+  {"usesNativeDecide": false,
+   "statement": "(α : Sort u) → Bool → α",
    "source": null,
    "role": "sorry",
    "prominenceBreakdown":
@@ -1075,6 +1100,7 @@
    "depth": 1,
    "containsSorry": false,
    "containsNonStandardAxiom": true,
+   "containsNativeDecide": false,
    "childClusterIds": [],
    "boundaryCounts":
    {"outgoingType": 16,
@@ -1116,6 +1142,7 @@
    "depth": 0,
    "containsSorry": true,
    "containsNonStandardAxiom": true,
+   "containsNativeDecide": false,
    "childClusterIds": ["cluster:Fixture.shift_eq_from_axiom"],
    "boundaryCounts":
    {"outgoingType": 0,
