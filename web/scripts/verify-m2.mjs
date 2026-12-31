@@ -814,6 +814,62 @@ function checkBundlePair(dir1, dir2, graph, target) {
   );
 }
 
+
+function checkStreamPair(dir1, dir2, graph, target) {
+  const expectedFiles = [
+    "clusters.ndjson",
+    "edges.ndjson",
+    "meta.json",
+    "modules.ndjson",
+    "nodes.ndjson",
+  ];
+  const files1 = walkFiles(dir1).sort();
+  const files2 = walkFiles(dir2).sort();
+  assert.deepEqual(files1, expectedFiles, `${target}: stream file set`);
+  assert.deepEqual(files2, expectedFiles, `${target}: stream file set across runs`);
+  for (const rel of expectedFiles) {
+    const b1 = readFileSync(`${dir1}/${rel}`);
+    const b2 = readFileSync(`${dir2}/${rel}`);
+    assert.ok(b1.equals(b2), `${target}: stream ${rel} not byte-identical across runs`);
+  }
+  const nodeLines = readFileSync(`${dir1}/nodes.ndjson`, "utf8")
+    .trimEnd()
+    .split("\n")
+    .filter((line) => line.length > 0);
+  assert.equal(nodeLines.length, graph.nodes.length, `${target}: stream node count`);
+  const ids = [];
+  let projectLocalNodes = 0;
+  nodeLines.forEach((line, index) => {
+    const node = JSON.parse(line);
+    assert.equal(node.index, index, `${target}: stream node index ${index}`);
+    ids.push(node.id);
+    if (node.isProjectLocal) projectLocalNodes += 1;
+    assert.ok("usesNativeDecide" in node, `${target}: stream node trust flag`);
+  });
+  assert.ok(isSortedUnique(ids), `${target}: stream nodes must be sorted unique by id`);
+  const edgeLines = readFileSync(`${dir1}/edges.ndjson`, "utf8")
+    .trimEnd()
+    .split("\n")
+    .filter((line) => line.length > 0);
+  assert.equal(edgeLines.length, graph.edges.length, `${target}: stream edge count`);
+  const firstEdge = JSON.parse(edgeLines[0]);
+  assert.equal(Number.isInteger(firstEdge.fromIndex), true, `${target}: stream edge fromIndex`);
+  assert.equal(Number.isInteger(firstEdge.toIndex), true, `${target}: stream edge toIndex`);
+  const clusterLines = readFileSync(`${dir1}/clusters.ndjson`, "utf8")
+    .trimEnd()
+    .split("\n")
+    .filter((line) => line.length > 0);
+  assert.equal(clusterLines.length, graph.clusters.length, `${target}: stream cluster count`);
+  const meta = JSON.parse(readFileSync(`${dir1}/meta.json`, "utf8"));
+  assert.equal(meta.streamFormatVersion, "1.0.0", `${target}: stream format version`);
+  assert.equal(meta.target, target, `${target}: stream target`);
+  assert.equal(meta.nodeCount, graph.nodes.length, `${target}: stream meta nodeCount`);
+  assert.equal(meta.edgeCount, graph.edges.length, `${target}: stream meta edgeCount`);
+  assert.equal(meta.trustBoundary.usesNativeDecide, graph.nodes.some((n) => n.usesNativeDecide), `${target}: stream trust flag`);
+  assert.equal(meta.trustBoundary.hasSorry, graph.nodes.some((n) => n.hasSorry || n.role === "sorry" || n.name === "sorryAx"), `${target}: stream sorry flag`);
+  console.log(`  i. --stream-ndjson Phase-1 streams byte-identical across two runs (${nodeLines.length} nodes, ${edgeLines.length} edges, ${clusterLines.length} clusters): yes`);
+}
+
 function printMainSummary(graph) {
   const plumbing = graph.nodes.filter((n) => n.isPlumbing);
   const transitive = graph.edges.filter((e) => e.isTransitive);
@@ -993,6 +1049,16 @@ function main() {
     );
     assert.match(noStepsValidation, /valid:/, `${target.name}: --no-steps schema invalid`);
     console.log("  h. --no-steps fallback: clean declaration-only graph (schema valid): yes");
+    const stream1 = path.join(tmpDir, `${target.slug}-stream-1`);
+    const stream2 = path.join(tmpDir, `${target.slug}-stream-2`);
+    for (const streamDir of [stream1, stream2]) {
+      run(
+        "lake",
+        ["exe", "leanmaps", target.projectDir, target.name, "--stream-ndjson", streamDir],
+        { cwd: extractorDir },
+      );
+    }
+    checkStreamPair(stream1, stream2, noStepsGraph, target.name);
     if (target.name === "Fixture.sorry_theorem") {
       checkSorryPropagation(graph, nodeMap);
       console.log("  f. sorryAx / custom axiom landmarks and cluster flags propagate: yes");

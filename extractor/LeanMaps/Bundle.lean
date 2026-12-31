@@ -150,7 +150,7 @@ private def buildModuleSlugMap (modules : Array String) : StringMap := Id.run do
     result := result.insert m slug
   return result
 
-private def trustBoundaryJson (g : Graph) : Json :=
+def trustBoundaryJson (g : Graph) : Json :=
   let hasSorry := g.nodes.any fun n =>
     n.hasSorry || n.role == "sorry" || n.name == "sorryAx"
   let nonStandardCount := (g.nodes.filter fun n => n.nonStandardAxioms.size > 0).size

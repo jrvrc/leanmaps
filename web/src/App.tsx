@@ -46,6 +46,7 @@ import {
 import { updateTraceSelection } from "./graph/trace";
 import { parseGraphJson } from "./graph/validateGraph";
 import { GraphCanvas, type GraphCanvasHandle } from "./components/GraphCanvas";
+import { BriefDrawer } from "./components/BriefDrawer";
 import { Inspector } from "./components/Inspector";
 import { Toolbar, type GraphOption } from "./components/Toolbar";
 import type { Graph } from "./types";
@@ -108,6 +109,7 @@ export default function App() {
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [briefOpen, setBriefOpen] = useState(false);
   const [traceMode, setTraceMode] = useState(false);
   const [traceSelection, setTraceSelection] = useState<string[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -649,6 +651,8 @@ export default function App() {
         onTraceModeChange={handleTraceModeChange}
         inspectorOpen={inspectorOpen}
         onInspectorToggle={() => setInspectorOpen((open) => !open)}
+        briefOpen={briefOpen}
+        onBriefToggle={() => setBriefOpen((open) => !open)}
         onOpenFile={(file) => void handleOpenFile(file)}
         onOpenBundleFiles={(files) => void handleOpenBundleFiles(files)}
         onNavigate={handleNavigate}
@@ -721,7 +725,14 @@ export default function App() {
           understoodIds={understoodIds}
           progressByClusterId={progress.byClusterId}
         />
-        {inspectorOpen ? (
+        {briefOpen ? (
+          <BriefDrawer
+            key={graphRevisionKey}
+            graph={resolvedGraph}
+            selectedId={selectedId}
+            onClose={() => setBriefOpen(false)}
+          />
+        ) : inspectorOpen ? (
           <Inspector
             graph={resolvedGraph}
             projected={projected}

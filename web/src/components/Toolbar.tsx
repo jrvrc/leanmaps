@@ -30,6 +30,8 @@ interface ToolbarProps {
   onTraceModeChange: (value: boolean) => void;
   inspectorOpen: boolean;
   onInspectorToggle: () => void;
+  briefOpen: boolean;
+  onBriefToggle: () => void;
   onOpenFile: (file: File) => void;
   onOpenBundleFiles: (files: File[]) => void;
   onNavigate: (id: string) => void;
@@ -69,6 +71,8 @@ export function Toolbar({
   onTraceModeChange,
   inspectorOpen,
   onInspectorToggle,
+  briefOpen,
+  onBriefToggle,
   onOpenFile,
   onOpenBundleFiles,
   onNavigate,
@@ -327,6 +331,15 @@ export function Toolbar({
         </button>
         <button type="button" className="action-button primary" onClick={onFit}>
           Fit
+        </button>
+        <button
+          type="button"
+          className={`action-button ${briefOpen ? "is-active" : ""}`}
+          aria-pressed={briefOpen}
+          title={briefOpen ? "Hide Proof Brief drawer" : "Show Proof Brief drawer"}
+          onClick={onBriefToggle}
+        >
+          Brief
         </button>
         <button
           type="button"

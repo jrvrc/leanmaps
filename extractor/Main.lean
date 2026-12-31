@@ -10,6 +10,7 @@ structure CliArgs where
   theoremName : String
   out?        : Option System.FilePath
   bundleDir?  : Option System.FilePath
+  streamDir?  : Option System.FilePath
   withSteps   : Bool
   gzip        : Bool
 
@@ -20,38 +21,44 @@ structure StepsModuleArgs where
   base        : System.FilePath
   out         : System.FilePath
 
-def version : String := "0.4.0"
+def version : String := "0.5.0"
 
 def usage : String :=
-  "usage: leanmaps <project-root> <TheoremName> [--out <file>] [--bundle-dir <dir>] [--gzip] [--with-steps|--no-steps]\n       leanmaps --steps-module <project-root> <Module> --base <base.json> --file <rel.lean> --out <steps.json>\n       leanmaps --version\n\nAn --out path ending in .gz emits deterministic gzip; --gzip forces it for other paths."
+  "usage: leanmaps <project-root> <TheoremName> [--out <file>] [--bundle-dir <dir>] [--stream-ndjson <dir>] [--gzip] [--with-steps|--no-steps]\n       leanmaps --steps-module <project-root> <Module> --base <base.json> --file <rel.lean> --out <steps.json>\n       leanmaps --version\n\nAn --out path ending in .gz emits deterministic gzip; --gzip forces it for other paths.\n--stream-ndjson is a streaming Phase-1 (.olean-only, no L3 steps) export for the offline DuckDB/Parquet indexer."
 
 private def parseArgs (args : List String) : Except String CliArgs :=
   let rec loop (pos : List String) (out? : Option System.FilePath)
-      (bundleDir? : Option System.FilePath) (withSteps : Bool)
-      (gzip : Bool) : List String → Except String CliArgs
+      (bundleDir? : Option System.FilePath) (streamDir? : Option System.FilePath)
+      (withSteps : Bool) (gzip : Bool) : List String → Except String CliArgs
     | [] =>
       match pos.reverse, out? with
       | [root, thm], none =>
         .ok { projectRoot := root, theoremName := thm, out? := none,
-              bundleDir? := bundleDir?, withSteps := withSteps, gzip := gzip }
+              bundleDir? := bundleDir?, streamDir? := streamDir?,
+              withSteps := withSteps, gzip := gzip }
       | [root, thm], some out =>
         .ok { projectRoot := root, theoremName := thm, out? := some out,
-              bundleDir? := bundleDir?, withSteps := withSteps, gzip := gzip }
+              bundleDir? := bundleDir?, streamDir? := streamDir?,
+              withSteps := withSteps, gzip := gzip }
       | _, _ => .error usage
     | "--out" :: rest =>
       match rest with
-      | out :: rest' => loop pos (some out) bundleDir? withSteps gzip rest'
+      | out :: rest' => loop pos (some out) bundleDir? streamDir? withSteps gzip rest'
       | [] => .error "--out requires a file path"
     | "--bundle-dir" :: rest =>
       match rest with
-      | dir :: rest' => loop pos out? (some dir) withSteps gzip rest'
+      | dir :: rest' => loop pos out? (some dir) streamDir? withSteps gzip rest'
       | [] => .error "--bundle-dir requires a directory path"
-    | "--with-steps" :: rest => loop pos out? bundleDir? true gzip rest
-    | "--no-steps" :: rest => loop pos out? bundleDir? false gzip rest
-    | "--gzip" :: rest => loop pos out? bundleDir? withSteps true rest
+    | "--stream-ndjson" :: rest =>
+      match rest with
+      | dir :: rest' => loop pos out? bundleDir? (some dir) withSteps gzip rest'
+      | [] => .error "--stream-ndjson requires a directory path"
+    | "--with-steps" :: rest => loop pos out? bundleDir? streamDir? true gzip rest
+    | "--no-steps" :: rest => loop pos out? bundleDir? streamDir? false gzip rest
+    | "--gzip" :: rest => loop pos out? bundleDir? streamDir? withSteps true rest
     | "--help" :: _ | "-h" :: _ => .error usage
-    | arg :: rest => loop (arg :: pos) out? bundleDir? withSteps gzip rest
-  loop [] none none true false args
+    | arg :: rest => loop (arg :: pos) out? bundleDir? streamDir? withSteps gzip rest
+  loop [] none none none true false args
 
 private def parseStepsModuleArgs (args : List String) : Except String StepsModuleArgs := do
   -- args starts after the leading --steps-module flag.
@@ -273,12 +280,14 @@ unsafe def main (args : List String) : IO UInt32 := do
       | .error e => throw <| IO.userError e
     let toolchain ← readToolchain root
     let graph ← finalizeGraph env raw root moduleNames toolchain
-    let graph ← if cli.withSteps then
+    -- Streaming NDJSON is a Phase-1 `.olean`-only export: never run Phase-2
+    -- per-module step workers in this mode.
+    let graph ← if cli.withSteps && cli.streamDir?.isNone then
       attachStepsIsolated graph root
     else pure graph
     let graph := Analysis.analyze graph
 
-    if cli.out?.isSome || cli.bundleDir?.isNone then
+    if cli.streamDir?.isNone && (cli.out?.isSome || cli.bundleDir?.isNone) then
       let json := graphToJsonText graph
       let gzipByPath := match cli.out? with
         | some out => out.toString.endsWith ".gz"
@@ -293,6 +302,9 @@ unsafe def main (args : List String) : IO UInt32 := do
         | some out => IO.FS.writeFile out json
         | none => IO.print json
 
+    match cli.streamDir? with
+    | some dir => Ndjson.writeStreamNdjson graph dir
+    | none => pure ()
     match cli.bundleDir? with
     | some dir => Bundle.writeBundle graph dir
     | none => pure ()

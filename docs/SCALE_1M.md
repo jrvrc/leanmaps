@@ -1,9 +1,9 @@
-# Scaling leanmaps to 1M+ lines (v0.5.0 plan)
+# Scaling leanmaps to 1M+ lines (v0.5.0 implementation, v0.6.0 plan)
 
-`leanmaps` v0.4.0 is the architectural bridge between single-project maps and
-Mathlib-scale / million-line AI-generated proofs. It keeps the deterministic,
-zero-LLM, Apache-2.0 contract while removing the two biggest measured
-bottlenecks of v0.3.0:
+`leanmaps` v0.4.0 removed the two biggest measured extraction bottlenecks of
+v0.3.0 on the path to Mathlib-scale / million-line AI-generated proofs; v0.5.0
+adds the offline index + Proof Brief layer below. Both keep the deterministic,
+zero-LLM, Apache-2.0 contract:
 
 1. **Per-module isolated `InfoTree` extraction** — `--with-steps` no longer
    keeps every project module's `InfoTree` in one Lean process. Phase 1 is a
@@ -32,6 +32,97 @@ bottlenecks of v0.3.0:
    cancellation of stale/in-flight layouts, and `Expand all` guards against
    rendering >350 DOM nodes at once, suggesting per-chapter expansion or
    `Find`/`Files`.
+
+## v0.5.0 implemented: DuckDB + Parquet offline index + Proof Brief
+
+`v0.5.0` ships the first half of this roadmap: a deterministic offline index and
+a `program2prompt`-inspired L−1 abstraction layer, with **zero new npm/Lean
+dependencies** and **zero runtime LLM/network calls**.
+
+### Indexer stack chosen
+
+Linux had no preinstalled `duckdb` CLI or Python package, but Rust/Node/Python
+were available and the `duckdb==2.0.1` Python wheel installs as a single
+prebuilt ~25 MB binary (MIT license, no C++/Rust compilation). The indexer is
+therefore small Python modules under `index/` using DuckDB's built-in JSON
+reader + ZSTD Parquet writer, plus standard-library brief/map-reduce/citation/
+diff logic. Minimal install: `python3 -m pip install -r index/requirements.txt`.
+DuckDB is **not** bundled into `web/dist`; its license text is in
+`LICENSES/MIT-DuckDB.txt`.
+
+- `--stream-ndjson <dir>` exports Phase-1 `.olean`-only NDJSON streams with
+  integer node indices (`nodes.ndjson`, `edges.ndjson`, `clusters.ndjson`,
+  `modules.ndjson`, `meta.json`).
+- `index/leanmaps-index ingest` accepts NDJSON streams, v0.4.0 bundles, or
+  single `.json[.gz]` graphs and emits `nodes.parquet`, `edges.parquet`,
+  `clusters.parquet`, `modules.parquet`, `meta.json`, and an indexed
+  `index.duckdb` (indexes on node id and edge endpoints). `--memory-limit` and
+  `--temp-dir` configure DuckDB out-of-core spill.
+- Queries: `stats`, `slice` (`backward` = dependency cone from seed,
+  `forward` = dependents, `both`), `path` (shortest dependency path),
+  `trust-report` (sorry / native_decide / non-standard axioms + shortest path
+  back to target).
+- Proof Brief: budgeted `full`/`digest`/`stub`/`omitted` plan with trust-first
+  promotion, exact pruning accounting, untrusted-source fencing
+  (`<untrusted_lean_source>` escaped), offline token estimator
+  `ceil(UTF-8 bytes / 4)`; deterministic bottom-up SCC-condensation
+  `map-reduce` (bounded leaf briefs + `reduce.md`); `check-citations`
+  hallucination/unmentioned-trust firewall; deterministic `diff`.
+- Browser: pure-TS `web/src/graph/brief.ts` powers a **Brief** drawer (budget
+  selector, Skeleton/Full/Trust audit/Slice modes, live pruning bar, Markdown
+  preview, Copy/Download, live citation verifier) with no DuckDB or LLM needed.
+
+### Measured 50,000-declaration / 499,470-edge benchmark
+
+Synthetic heavy-diamond DAG: 200 modules × 250 declarations, 499,470 edges
+(chain + 9 cross-module dependencies per declaration), 201 chapter clusters,
+buried `sorry` (module 10), `native_decide` + generated axiom (modules 50/51),
+and custom axiom (module 100/101). Generator/scripts were temporary and are
+not committed.
+
+| Metric | Result |
+| --- | ---: |
+| Input NDJSON (stream dir) | **74.4 MiB** (78,024,460 B) |
+| Ingest wall time (2 fresh runs) | **2.94 s / 2.77 s** |
+| Ingest peak RSS (`/usr/bin/time -v`) | **276 MB / 253 MB** |
+| Parquet tables total (`nodes` 0.94 MB, `edges` 2.57 MB, `clusters` 0.09 MB, `modules` 1.6 KB) | **3.44 MiB** (3,604,005 B) |
+| `index.duckdb` file | **34.5 MiB** (36,188,160 B) |
+| Parquet vs NDJSON | **~21.6× smaller** |
+| `stats` latency | **0.31 s** |
+| `slice` backward from target (full 50k-node JSON, 108 MB) | **4.3 s** |
+| `trust-report` latency | **1.19 s** |
+| Shortest buried-trust paths (sorry / native / custom → target) | **189 / 149 / 99 edges** |
+| `brief` planning (`--budget 4000`, auto) | **6.2 s** |
+| `map-reduce` planning (`--budget 4000`) | **6.63 s** |
+| Map-reduce output | **600** leaf files, max leaf **3,989 / 4,000** tokens, `reduce.md` **3,997 / 4,000**, 22 MB total, all 50k nodes covered |
+| `check-citations` latency (mock Markdown answer) | **0.79 s** |
+| Determinism | Parquet + `meta.json` + query outputs + `brief.md`/`plan.json` + all map-reduce files **byte-identical** across fresh runs |
+
+Caveat: DuckDB's own `index.duckdb` binary embeds internal database metadata,
+so the `.duckdb` file hash differs between fresh builds even though its tables
+and all Parquet/meta/query/brief outputs are canonical and deterministic.
+
+### Fixtures end-to-end
+
+`Sqrt2.irrational_sqrt_two`, `Fixture.sorry_theorem`, and
+`Fixture.native_wrapper` were each extracted with `--stream-ndjson`, ingested,
+briefed, and citation-checked. `Fixture.sorry_theorem` preserved all 4 trust
+nodes (`sorryAx`, custom axiom `Fixture.shift_eq_axiom`, tainted lemma/target)
+in the brief and flagged unmentioned trust nodes in mock LLM answers;
+`Fixture.native_wrapper` preserved all 3 `native_decide`-tainted nodes and
+reported the generated `*_native.native_decide.ax_1_1` trust axiom. A mock
+answer with `Fixture.invented_lemma` was reported as hallucinated with exit 1.
+
+### Next: DuckDB-Wasm over remote Parquet + tiles
+
+The Parquet tables are already the stable shard boundary: a future
+`DuckDB-Wasm` client can register `nodes.parquet` / `edges.parquet` /
+`clusters.parquet` over HTTP range requests (or local `File` slices) and run
+the same `stats`/`slice`/`trust-report` queries in the browser without changing
+the deterministic extractor or index schemas. Combine that with precomputed CI
+layout tiles and an optional Canvas/WebGL satellite view (the existing DOM/ELK
+path stays for focused working sets) to hit the original 100k-declaration
+budget (<500 KB initial payload, <2 s first map, <100 ms warm queries).
 
 ## Measured v0.4.0 baseline
 

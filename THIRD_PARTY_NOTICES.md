@@ -5,11 +5,13 @@
 
 This file summarizes the third-party software used by `leanmaps`. Versions below
 were verified against `web/pnpm-lock.yaml` and the installed packages in
-`web/node_modules/` for the `v0.4.0` release (70 unique package/version entries
-scanned via each package's `package.json` `license` field; the dependency set is
-unchanged from `v0.3.0` — deterministic gzip and sharded bundles are implemented
-in pure Lean, lazy bundle loading uses `fetch`/`DecompressionStream`, and ELKjs
-layout runs in the browser's native Web Worker API, with no new packages).
+`web/node_modules/` for the `v0.5.0` release (70 unique package/version entries
+scanned via each package's `package.json` `license` field; the web dependency
+set is unchanged from `v0.4.0` — the Proof Brief planner, citation verifier,
+and plan diff are implemented in pure TypeScript; no new npm packages were
+added). For the optional offline indexer under `index/`, the Python DuckDB
+package (`duckdb==2.0.1`, MIT License) is a separately installed optional
+dependency and is not bundled into the web viewer or shipped in `web/dist/`.
 The full unmodified
 license text stored in `LICENSES/` is also copied into `web/dist/` by
 `pnpm --dir web build`.
@@ -67,6 +69,28 @@ source.
 EPL-2.0 is a weak-copyleft license. Downstream redistributors of the bundled
 web build should retain this notice and the EPL-2.0 terms for `elkjs`.
 
+## Offline indexer optional dependency (not bundled in the web viewer)
+
+`index/leanmaps-index` and `index/leanmaps_index.py` use DuckDB over local
+Parquet/NDJSON files. Users install it separately with the minimal requirement
+in [`index/requirements.txt`](index/requirements.txt):
+
+```bash
+python3 -m pip install duckdb==2.0.1
+```
+
+| Package | Version | License | Upstream source |
+| --- | --- | --- | --- |
+| `duckdb` (Python package) | 2.0.1 | MIT | https://github.com/duckdb/duckdb-python |
+
+- Upstream license: MIT — Copyright 2018–2026 Stichting DuckDB Foundation.
+- Local unmodified license copy: [`LICENSES/MIT-DuckDB.txt`](LICENSES/MIT-DuckDB.txt)
+  (copied verbatim from the `duckdb==2.0.1` wheel's
+  `duckdb-2.0.1.dist-info/licenses/LICENSE`).
+- The offline indexer makes **zero network calls** and **zero LLM API calls**.
+  All other index/brief/check-citations/diff logic uses the Python standard
+  library only.
+
 ## Web build and test dependencies (not runtime-bundled)
 
 These packages are development/build/test dependencies and are not part of the
@@ -106,7 +130,7 @@ License 2.0 (MPL-2.0), a weak-copyleft license.
 
 ## License audit summary
 
-All 70 installed package/version entries were checked. No dependency was found
+All 70 installed npm package/version entries were checked; the optional Python `duckdb==2.0.1` package is additionally MIT-licensed. No dependency was found
 under GPL-only, AGPL, LGPL, SSPL, CC-BY-NC, a proprietary license, `UNLICENSED`,
 or with a missing license field. The only GPL-family option observed is the
 alternative `GPL-3.0-or-later` arm of `elkjs`'s dual license, which `leanmaps`
