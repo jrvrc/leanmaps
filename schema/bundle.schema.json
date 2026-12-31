@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://leanmaps.local/schema/bundle.schema.json",
-  "title": "leanmaps sharded tile bundle (format 1.0.0)",
-  "description": "Validates the three deterministic shard types of a leanmaps --bundle-dir output: manifest.json, skeleton.json.gz (integer-indexed declaration DAG + cluster hierarchy), and details/<module-slug>.json.gz (lazy statement/snippet/signature/L3 proof-step details).",
+  "$id": "https://proofzoom.local/schema/bundle.schema.json",
+  "title": "proofzoom sharded tile bundle (format 1.0.0)",
+  "description": "Validates the three deterministic shard types of a proofzoom --bundle-dir output: manifest.json, skeleton.json.gz (integer-indexed declaration DAG + cluster hierarchy), and details/<module-slug>.json.gz (lazy statement/snippet/signature/L3 proof-step details).",
   "oneOf": [
     { "$ref": "#/$defs/manifest" },
     { "$ref": "#/$defs/skeleton" },
@@ -213,7 +213,10 @@
       "properties": {
         "bundleFormatVersion": { "const": "1.0.0" },
         "schemaVersion": { "const": "3.0.0" },
-        "generator": { "const": "leanmaps-extractor" },
+        "generator": {
+          "const": "leanmaps-extractor",
+          "description": "Wire-format identifier retained for backward compatibility with existing bundles."
+        },
         "target": { "type": "string", "minLength": 1 },
         "title": { "type": "string", "minLength": 1 },
         "skeleton": {
@@ -389,7 +392,10 @@
       "properties": {
         "bundleFormatVersion": { "const": "1.0.0" },
         "schemaVersion": { "const": "3.0.0" },
-        "generator": { "const": "leanmaps-extractor" },
+        "generator": {
+          "const": "leanmaps-extractor",
+          "description": "Wire-format identifier retained for backward compatibility with existing bundles."
+        },
         "target": { "type": "string", "minLength": 1 },
         "nodes": {
           "type": "array",

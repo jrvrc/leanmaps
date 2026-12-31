@@ -1,10 +1,10 @@
 import Lean
-import LeanMaps.Types
-import LeanMaps.Dominators
+import ProofZoom.Types
+import ProofZoom.Dominators
 
 open Lean
 
-namespace LeanMaps.Clusters
+namespace ProofZoom.Clusters
 
 private abbrev BoolMap := Std.TreeMap String Bool
 private abbrev StringArrayMap := Std.TreeMap String (Array String)
@@ -442,4 +442,4 @@ def build (g : Graph) (di : Dominators.Info) : Array Cluster :=
 def apply (g : Graph) (di : Dominators.Info) : Graph :=
   { g with clusters := build g di }
 
-end LeanMaps.Clusters
+end ProofZoom.Clusters

@@ -1,9 +1,9 @@
 import Lean
-import LeanMaps
+import ProofZoom
 
-open Lean LeanMaps
+open Lean ProofZoom
 
-namespace LeanMapsCLI
+namespace ProofZoomCLI
 
 structure CliArgs where
   projectRoot : System.FilePath
@@ -24,7 +24,7 @@ structure StepsModuleArgs where
 def version : String := "0.5.0"
 
 def usage : String :=
-  "usage: leanmaps <project-root> <TheoremName> [--out <file>] [--bundle-dir <dir>] [--stream-ndjson <dir>] [--gzip] [--with-steps|--no-steps]\n       leanmaps --steps-module <project-root> <Module> --base <base.json> --file <rel.lean> --out <steps.json>\n       leanmaps --version\n\nAn --out path ending in .gz emits deterministic gzip; --gzip forces it for other paths.\n--stream-ndjson is a streaming Phase-1 (.olean-only, no L3 steps) export for the offline DuckDB/Parquet indexer."
+  "usage: proofzoom <project-root> <TheoremName> [--out <file>] [--bundle-dir <dir>] [--stream-ndjson <dir>] [--gzip] [--with-steps|--no-steps]\n       proofzoom --steps-module <project-root> <Module> --base <base.json> --file <rel.lean> --out <steps.json>\n       proofzoom --version\n\nAn --out path ending in .gz emits deterministic gzip; --gzip forces it for other paths.\n--stream-ndjson is a streaming Phase-1 (.olean-only, no L3 steps) export for the offline DuckDB/Parquet indexer."
 
 private def parseArgs (args : List String) : Except String CliArgs :=
   let rec loop (pos : List String) (out? : Option System.FilePath)
@@ -220,12 +220,12 @@ private unsafe def attachStepsIsolated (g : Graph) (root : System.FilePath) :
           match parseNodesJsonText text with
           | .ok nodes => extra := extra ++ nodes
           | .error e =>
-            IO.eprintln s!"leanmaps: warning: could not merge proof steps for module {w.moduleName}: {e}"
+            IO.eprintln s!"proofzoom: warning: could not merge proof steps for module {w.moduleName}: {e}"
         else
           let detail := res.stderr.trimAscii.toString
-          IO.eprintln s!"leanmaps: warning: step extraction failed for module {w.moduleName}; keeping declaration-level graph ({detail})"
+          IO.eprintln s!"proofzoom: warning: step extraction failed for module {w.moduleName}; keeping declaration-level graph ({detail})"
       catch e =>
-        IO.eprintln s!"leanmaps: warning: step extraction failed for module {w.moduleName}; keeping declaration-level graph ({e.toString})"
+        IO.eprintln s!"proofzoom: warning: step extraction failed for module {w.moduleName}; keeping declaration-level graph ({e.toString})"
     let nodes := mergeStepNodes g.nodes extra
     return { g with nodes := nodes }
 
@@ -240,14 +240,14 @@ private unsafe def runStepsModule (a : StepsModuleArgs) : IO UInt32 := do
   IO.FS.writeFile a.out (nodesToJsonText steps)
   return 0
 
-end LeanMapsCLI
+end ProofZoomCLI
 
-open LeanMapsCLI
+open ProofZoomCLI
 
 unsafe def main (args : List String) : IO UInt32 := do
   try
     if args.any (fun arg => arg == "--version" || arg == "-V") then
-      IO.println s!"leanmaps {version}"
+      IO.println s!"proofzoom {version}"
       return 0
     if args.head? == some "--steps-module" then
       let workerArgs ← match parseStepsModuleArgs args.tail! with
@@ -310,5 +310,5 @@ unsafe def main (args : List String) : IO UInt32 := do
     | none => pure ()
     return 0
   catch e =>
-    IO.eprintln s!"leanmaps: {e.toString}"
+    IO.eprintln s!"proofzoom: {e.toString}"
     return 1

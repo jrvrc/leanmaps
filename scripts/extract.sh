@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Toolchain-portable leanmaps extraction helper.
+# Toolchain-portable proofzoom extraction helper.
 #
 # Usage:
 #   scripts/extract.sh <target-project-dir> <TheoremName> \
@@ -10,7 +10,7 @@
 #   1. Reads the target project's lean-toolchain and compares it with the
 #      pinned extractor toolchain (tested with leanprover/lean4:v4.37.1).
 #   2. Never modifies tracked files inside the target project. The extractor
-#      sources are staged into <target>/.lake/leanmaps-extractor/extractor and
+#      sources are staged into <target>/.lake/proofzoom-extractor/extractor and
 #      built there.
 #   3. Builds the target project with lake (if needed) and runs the staged
 #      extractor against it, forwarding output flags unchanged.
@@ -105,17 +105,17 @@ if ! command -v lake >/dev/null 2>&1; then
   exit 1
 fi
 
-STAGE_ROOT="$TARGET_ABS/.lake/leanmaps-extractor"
+STAGE_ROOT="$TARGET_ABS/.lake/proofzoom-extractor"
 STAGE_EXTRACTOR="$STAGE_ROOT/extractor"
 echo "extract.sh: staging extractor into $STAGE_EXTRACTOR"
 rm -rf "$STAGE_EXTRACTOR"
-mkdir -p "$STAGE_EXTRACTOR/LeanMaps"
+mkdir -p "$STAGE_EXTRACTOR/ProofZoom"
 cp "$EXTRACTOR_SRC/lean-toolchain" "$STAGE_EXTRACTOR/"
 cp "$EXTRACTOR_SRC/lakefile.lean" "$STAGE_EXTRACTOR/"
 cp "$EXTRACTOR_SRC/lake-manifest.json" "$STAGE_EXTRACTOR/"
 cp "$EXTRACTOR_SRC/Main.lean" "$STAGE_EXTRACTOR/"
-cp "$EXTRACTOR_SRC/LeanMaps.lean" "$STAGE_EXTRACTOR/"
-cp "$EXTRACTOR_SRC/LeanMaps/"*.lean "$STAGE_EXTRACTOR/LeanMaps/"
+cp "$EXTRACTOR_SRC/ProofZoom.lean" "$STAGE_EXTRACTOR/"
+cp "$EXTRACTOR_SRC/ProofZoom/"*.lean "$STAGE_EXTRACTOR/ProofZoom/"
 
 if [[ "$USE_TARGET_TOOLCHAIN" -eq 1 ]]; then
   cp "$TARGET_ABS/lean-toolchain" "$STAGE_EXTRACTOR/lean-toolchain"
@@ -128,4 +128,4 @@ echo "extract.sh: building staged extractor"
 (cd "$STAGE_EXTRACTOR" && lake build)
 
 echo "extract.sh: extracting $THEOREM"
-(cd "$STAGE_EXTRACTOR" && lake exe leanmaps "$TARGET_ABS" "$THEOREM" "${EXTRA_ARGS[@]}")
+(cd "$STAGE_EXTRACTOR" && lake exe proofzoom "$TARGET_ABS" "$THEOREM" "${EXTRA_ARGS[@]}")

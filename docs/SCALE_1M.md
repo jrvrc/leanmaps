@@ -1,6 +1,6 @@
-# Scaling leanmaps to 1M+ lines (v0.5.0 implementation, v0.6.0 plan)
+# Scaling proofzoom to 1M+ lines (v0.5.0 implementation, v0.6.0 plan)
 
-`leanmaps` v0.4.0 removed the two biggest measured extraction bottlenecks of
+`proofzoom` v0.4.0 removed the two biggest measured extraction bottlenecks of
 v0.3.0 on the path to Mathlib-scale / million-line AI-generated proofs; v0.5.0
 adds the offline index + Proof Brief layer below. Both keep the deterministic,
 zero-LLM, Apache-2.0 contract:
@@ -8,7 +8,7 @@ zero-LLM, Apache-2.0 contract:
 1. **Per-module isolated `InfoTree` extraction** — `--with-steps` no longer
    keeps every project module's `InfoTree` in one Lean process. Phase 1 is a
    fast `.olean`-only declaration/edge/analysis pass. Phase 2 spawns an
-   isolated `leanmaps --steps-module ...` subprocess for each project module,
+   isolated `proofzoom --steps-module ...` subprocess for each project module,
    merges the step nodes in canonical sorted order, and lets each process exit
    and free 100% of its RAM before the next module starts. A failed module is a
    warning; the declaration-level graph stays intact. On the 198-declaration
@@ -53,7 +53,7 @@ DuckDB is **not** bundled into `web/dist`; its license text is in
 - `--stream-ndjson <dir>` exports Phase-1 `.olean`-only NDJSON streams with
   integer node indices (`nodes.ndjson`, `edges.ndjson`, `clusters.ndjson`,
   `modules.ndjson`, `meta.json`).
-- `index/leanmaps-index ingest` accepts NDJSON streams, v0.4.0 bundles, or
+- `index/proofzoom-index ingest` accepts NDJSON streams, v0.4.0 bundles, or
   single `.json[.gz]` graphs and emits `nodes.parquet`, `edges.parquet`,
   `clusters.parquet`, `modules.parquet`, `meta.json`, and an indexed
   `index.duckdb` (indexes on node id and edge endpoints). `--memory-limit` and
@@ -128,7 +128,7 @@ budget (<500 KB initial payload, <2 s first map, <100 ms warm queries).
 
 Hardware/software: Linux, Lean `v4.37.1`, Node 24, deterministic `.json.gz`
 via pure-Lean RFC 1952/1951 gzip (`MTIME = 0`). Benchmarks live in
-`/tmp/leanmaps-bench/` during measurement and are not committed.
+`/tmp/proofzoom-bench/` during measurement and are not committed.
 
 ### 1,096-declaration stress project (16 modules, 16,126 edges)
 
@@ -195,14 +195,14 @@ The remaining limits are structural, not micro-optimizations:
 
 Keep the Lean extractor and pure-Lean serialization as the single deterministic
 source of truth. Add an **offline index builder** (Node/Rust, run in CI or via
-`leanmaps index`) that ingests the v3 graph/bundle and emits an immutable
+`proofzoom index`) that ingests the v3 graph/bundle and emits an immutable
 columnar/graph store. Candidate engines:
 
 | Engine | License | Fit | Notes |
 | --- | --- | --- | --- |
 | **DuckDB v2.0 + Onager (Rust) / DuckPGQ + Parquet** | MIT (DuckDB), Apache-2.0/MIT extensions | Strong SQL analytics over declarations/edges; Parquet is cheap to shard and HTTP-range readable via `httpfs` | Best for deterministic queries (cones, axioms, counts, top-k prominence); DuckPGQ adds path queries. Browser queries go through a small precompiled query API or a WASM build. |
 | **LadybugDB** | MIT | Embedded graph database with Cypher and property-graph storage | Small footprint, single-file database; shard/compact offline and serve indexed pages via HTTP range requests. Good fit for graph traversal and path queries. |
-| **Relate** | Apache-2.0 (Rust) | Relational/graph query engine with typed queries; Rust library | Embed in a native offline CLI/server or compile to WASM for local bundle queries; Apache-2.0 matches leanmaps. |
+| **Relate** | Apache-2.0 (Rust) | Relational/graph query engine with typed queries; Rust library | Embed in a native offline CLI/server or compile to WASM for local bundle queries; Apache-2.0 matches proofzoom. |
 
 Recommended path: **Parquet + DuckDB query engine** as the primary offline
 analytics/index format (easy CI generation, compact, range-readable), with a

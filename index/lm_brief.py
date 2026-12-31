@@ -12,7 +12,7 @@ from lm_common import (
     BudgetError,
     CHECK_FORMAT_VERSION,
     DIFF_FORMAT_VERSION,
-    LeanMapsError,
+    ProofZoomError,
     PLAN_FORMAT_VERSION,
     TIER_DIGEST,
     TIER_FULL,
@@ -168,9 +168,9 @@ def _compute_reachable_ids(
 ) -> set[str]:
     node_ids = {str(n["id"]) for n in graph["nodes"]}
     if seed not in node_ids:
-        raise LeanMapsError(f"unknown seed node id: {seed}")
+        raise ProofZoomError(f"unknown seed node id: {seed}")
     if direction not in ("backward", "forward", "both"):
-        raise LeanMapsError(
+        raise ProofZoomError(
             f"invalid direction {direction!r}; expected backward, forward, or both"
         )
     out_adj: dict[str, list[str]] = {}
@@ -505,9 +505,9 @@ def plan_brief(
     focus_trust: bool = False,
 ) -> dict[str, Any]:
     if budget <= 0:
-        raise LeanMapsError("--budget must be a positive integer")
+        raise ProofZoomError("--budget must be a positive integer")
     if mode not in ("auto", "full", "slice", "skeleton", "trust-audit"):
-        raise LeanMapsError(
+        raise ProofZoomError(
             f"invalid brief mode {mode!r}; expected auto, full, slice, skeleton, or map-reduce"
         )
     target = str(graph["target"])
@@ -863,7 +863,7 @@ def plan_map_reduce(
     focus_trust: bool = False,
 ) -> dict[str, Any]:
     if budget <= 0:
-        raise LeanMapsError("--budget must be a positive integer")
+        raise ProofZoomError("--budget must be a positive integer")
     target = str(graph["target"])
     seed = seed or target
     direction = direction or "backward"
@@ -1811,9 +1811,9 @@ def _load_diff_artifact(path: str | Path) -> dict[str, Any]:
                 "has_tiers": False,
             }
         else:
-            raise LeanMapsError(f"cannot diff input: {p}")
+            raise ProofZoomError(f"cannot diff input: {p}")
     else:
-        raise LeanMapsError(f"input not found: {p}")
+        raise ProofZoomError(f"input not found: {p}")
 
     graph = src_payload
     kinds_map, _, _ = compute_trust_kinds_map(graph["nodes"])
@@ -1900,7 +1900,7 @@ def diff_artifacts(a_path: str | Path, b_path: str | Path) -> dict[str, Any]:
 
 def render_diff_text(diff: dict[str, Any]) -> str:
     lines = [
-        f"leanmaps diff ({diff['fromTarget']} -> {diff['toTarget']})",
+        f"proofzoom diff ({diff['fromTarget']} -> {diff['toTarget']})",
         f"hasDifferences: {'true' if diff['hasDifferences'] else 'false'}",
     ]
     for key, label in (

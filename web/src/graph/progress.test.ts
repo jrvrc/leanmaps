@@ -75,6 +75,14 @@ describe("understood progress helpers", () => {
 
     clearUnderstoodIds(storage, graph);
     expect(storage.getItem(key)).toBeNull();
+
+    // Legacy `leanmaps.*` progress keys remain readable and migrate on next save.
+    const legacyKey = `${key.replace("proofzoom.understood.v1", "leanmaps.understood.v1")}`;
+    storage.setItem(legacyKey, JSON.stringify([target]));
+    expect([...loadUnderstoodIds(storage, graph)]).toEqual([target]);
+    saveUnderstoodIds(storage, graph, [target]);
+    expect(storage.getItem(legacyKey)).toBeNull();
+    expect(storage.getItem(key)).toBe(JSON.stringify([target]));
   });
 
   it("computes overall and per-chapter progress counts", () => {

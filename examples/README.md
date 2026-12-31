@@ -2,14 +2,14 @@
 
 A standalone, dependency-free Lean 4 example project (pinned to
 `leanprover/lean4:v4.37.1`, no Mathlib) used as the featured demo graph in the
-`leanmaps` web viewer.
+`proofzoom` web viewer.
 
 ```bash
 cd examples
 lake build
 cd ../extractor
 lake build
-lake exe leanmaps ../examples Sqrt2.irrational_sqrt_two --out /tmp/sqrt2.json
+lake exe proofzoom ../examples Sqrt2.irrational_sqrt_two --out /tmp/sqrt2.json
 pnpm --dir ../web run validate-schema /tmp/sqrt2.json
 ```
 

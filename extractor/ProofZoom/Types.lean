@@ -1,4 +1,4 @@
-namespace LeanMaps
+namespace ProofZoom
 
 structure SourceSpan where
   file        : String
@@ -188,4 +188,4 @@ def isNativeDecideTrustAxiom (name : String) : Bool :=
 
 def graphGenerator : String := "leanmaps-extractor"
 
-end LeanMaps
+end ProofZoom

@@ -85,7 +85,7 @@ for (const fixture of FIXTURES) {
     "lake",
     [
       "exe",
-      "leanmaps",
+      "proofzoom",
       relProject,
       fixture.target,
       ...fixture.extraArgs,

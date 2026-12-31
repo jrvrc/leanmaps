@@ -8,7 +8,7 @@ export const FILE_NODE_SIZE = { width: 264, height: 116 } as const;
 export const STEP_NODE_SIZE = { width: 226, height: 92 } as const;
 export const CLUSTER_HEADER_HEIGHT = 58;
 
-const ROOT_ID = "__leanmaps_root__";
+const ROOT_ID = "__proofzoom_root__";
 
 const ROOT_LAYOUT_OPTIONS: Record<string, string> = {
   "elk.algorithm": "layered",

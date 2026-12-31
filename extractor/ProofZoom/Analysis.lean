@@ -1,10 +1,10 @@
-import LeanMaps.Types
-import LeanMaps.TransitiveReduction
-import LeanMaps.Dominators
-import LeanMaps.Clusters
-import LeanMaps.Prominence
+import ProofZoom.Types
+import ProofZoom.TransitiveReduction
+import ProofZoom.Dominators
+import ProofZoom.Clusters
+import ProofZoom.Prominence
 
-namespace LeanMaps.Analysis
+namespace ProofZoom.Analysis
 
 /-- Run all deterministic graph analyses and refresh derived metadata counts. -/
 def analyze (g : Graph) : Graph :=
@@ -23,4 +23,4 @@ def analyze (g : Graph) : Graph :=
   }
   { g with metaInfo := graphMeta }
 
-end LeanMaps.Analysis
+end ProofZoom.Analysis

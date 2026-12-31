@@ -1,7 +1,7 @@
 import Lake
 open Lake DSL
 
-package «leanmaps-fixtures» where
+package «proofzoom-fixtures» where
   leanOptions := #[⟨`autoImplicit, false⟩]
 
 @[default_target]

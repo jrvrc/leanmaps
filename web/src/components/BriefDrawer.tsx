@@ -269,7 +269,7 @@ export function BriefDrawer({ graph, selectedId, onClose }: BriefDrawerProps) {
         <div>
           <div className="brief-kicker">L−1 abstraction</div>
           <h2 className="brief-title">Proof Brief</h2>
-          <div className="brief-subtitle">Deterministic, offline, zero LLM calls</div>
+          <div className="brief-subtitle">proofzoom · deterministic, offline, zero LLM calls</div>
         </div>
         {onClose ? (
           <button type="button" className="inspector-close" onClick={onClose} title="Close Proof Brief">

@@ -41,7 +41,7 @@ jobs:
 
       # web/vite.config.ts builds with relative asset paths (base: "./") and
       # resolves the ELK Web Worker relative to its own chunk, so the same
-      # static dist works at /leanmaps/ or any other Pages base/subpath.
+      # static dist works at /proofzoom/ or any other Pages base/subpath.
       - name: Build web viewer
         run: pnpm --dir web build
 

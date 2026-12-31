@@ -1,4 +1,4 @@
-# leanmaps offline index + Proof Brief CLI
+# proofzoom offline index + Proof Brief CLI
 
 Deterministic, offline-only tooling for massive Lean dependency graphs. It makes
 **zero network calls** and **zero LLM API calls**, and writes canonical sorted
@@ -21,8 +21,8 @@ python3 -m pip install -r index/requirements.txt
 is required. The MIT license text is in
 [`../LICENSES/MIT-DuckDB.txt`](../LICENSES/MIT-DuckDB.txt).
 
-Run either `python3 index/leanmaps_index.py ...` or the executable
-`index/leanmaps-index ...` (put `index/` on `PYTHONPATH` if you invoke it from
+Run either `python3 index/proofzoom_index.py ...` or the executable
+`index/proofzoom-index ...` (put `index/` on `PYTHONPATH` if you invoke it from
 elsewhere).
 
 ## Input formats
@@ -33,7 +33,7 @@ All commands accept an **index directory**, a v0.4.0 **bundle folder**
 streaming Phase-1 NDJSON directory produced by:
 
 ```bash
-lake exe leanmaps ../fixtures Fixture.sorry_theorem --stream-ndjson /tmp/stream
+lake exe proofzoom ../fixtures Fixture.sorry_theorem --stream-ndjson /tmp/stream
 ```
 
 Streaming format `1.0.0` files:
@@ -53,32 +53,32 @@ workers. All v0.4.0 single-file and bundle workflows remain unchanged.
 
 ```bash
 # NDJSON / bundle / graph -> index.duckdb + compressed Parquet + meta.json
-leanmaps-index ingest <input> --out <index-dir> \
+proofzoom-index ingest <input> --out <index-dir> \
   [--memory-limit 512MB] [--temp-dir <dir>] [--threads 1]
 
-leanmaps-index stats <index-dir>
-leanmaps-index slice <index-dir> --seed <id> \
+proofzoom-index stats <index-dir>
+proofzoom-index slice <index-dir> --seed <id> \
   --direction backward|forward|both [--out slice.json]
-leanmaps-index path <index-dir> --from <id> --to <id> \
+proofzoom-index path <index-dir> --from <id> --to <id> \
   [--direction backward|forward]
-leanmaps-index trust-report <index-dir>
+proofzoom-index trust-report <index-dir>
 
 # Proof Brief / L-1 abstraction; writes plan.json + brief.md
-leanmaps-index brief <input> --budget <tokens> \
+proofzoom-index brief <input> --budget <tokens> \
   [--mode auto|full|slice|skeleton|map-reduce|trust-audit] \
   [--seed <id>] [--direction backward|forward|both] \
   [--focus-trust] [--out-dir <dir>]
 
 # Deterministic bottom-up map-reduce; writes steps/step_0001.md..., reduce.md, plan.json
-leanmaps-index map-reduce <input> --budget <tokens> --out-dir <dir> \
+proofzoom-index map-reduce <input> --budget <tokens> --out-dir <dir> \
   [--seed <id>] [--direction backward|forward|both] [--focus-trust]
 
 # Citation firewall for an external LLM answer
-leanmaps-index check-citations <input> <answer.md> \
+proofzoom-index check-citations <input> <answer.md> \
   [--plan <plan.json>] [--strict-trust] [--out report.json]
 
 # Deterministic diff of two plans or index/graph/bundle exports
-leanmaps-index diff <a> <b> [--format json|text] [--exit-code] [--out diff.json]
+proofzoom-index diff <a> <b> [--format json|text] [--exit-code] [--out diff.json]
 ```
 
 ### Index layout

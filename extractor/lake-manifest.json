@@ -1,6 +1,6 @@
 {"version": "1.3.0",
  "packagesDir": ".lake/packages",
  "packages": [],
- "name": "«leanmaps-extractor»",
+ "name": "«proofzoom-extractor»",
  "lakeDir": ".lake",
  "fixedToolchain": false}

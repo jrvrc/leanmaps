@@ -11,7 +11,7 @@ from typing import Any
 
 from lm_common import (
     INDEX_FORMAT_VERSION,
-    LeanMapsError,
+    ProofZoomError,
     canonical_json,
     compact_json,
     compute_trust_kinds_map,
@@ -31,7 +31,7 @@ def _require_duckdb():
 
         return duckdb
     except Exception as exc:  # pragma: no cover - depends on user environment
-        raise LeanMapsError(
+        raise ProofZoomError(
             "the offline indexer requires the DuckDB Python package. "
             "Install the minimal dependency with: python3 -m pip install duckdb==2.0.1"
         ) from exc
@@ -230,7 +230,7 @@ def ingest(
     src = Path(source)
     out = Path(out_dir)
     if not src.exists():
-        raise LeanMapsError(f"input not found: {src}")
+        raise ProofZoomError(f"input not found: {src}")
     out.mkdir(parents=True, exist_ok=True)
 
     temp_root_parent = Path(temp_dir) if temp_dir else None
@@ -238,7 +238,7 @@ def ingest(
         temp_root_parent.mkdir(parents=True, exist_ok=True)
 
     with tempfile.TemporaryDirectory(
-        prefix="leanmaps-ingest-", dir=str(temp_root_parent) if temp_root_parent else None
+        prefix="proofzoom-ingest-", dir=str(temp_root_parent) if temp_root_parent else None
     ) as tmp_name:
         tmp = Path(tmp_name)
         if src.is_dir() and (src / "nodes.ndjson").exists():
@@ -258,7 +258,7 @@ def ingest(
             stream_dir = tmp / "stream"
             write_graph_streams(graph, stream_dir)
         else:
-            raise LeanMapsError(
+            raise ProofZoomError(
                 f"cannot ingest {src}: expected a streaming NDJSON directory "
                 "(nodes.ndjson/edges.ndjson/...), a v0.4.0 bundle, or a graph .json/.json.gz"
             )
@@ -269,7 +269,7 @@ def ingest(
         clusters_path = stream_dir / "clusters.ndjson"
         modules_path = stream_dir / "modules.ndjson"
         if not nodes_path.exists():
-            raise LeanMapsError(f"missing nodes.ndjson in {stream_dir}")
+            raise ProofZoomError(f"missing nodes.ndjson in {stream_dir}")
 
         db_path = out / "index.duckdb"
         for stale in (
@@ -449,7 +449,7 @@ def open_index(index_dir: str | Path) -> Any:
     duckdb = _require_duckdb()
     idx = Path(index_dir)
     if not idx.exists():
-        raise LeanMapsError(f"index directory not found: {idx}")
+        raise ProofZoomError(f"index directory not found: {idx}")
     db_path = idx / "index.duckdb"
     if db_path.exists():
         con = duckdb.connect(str(db_path), read_only=True)
@@ -458,7 +458,7 @@ def open_index(index_dir: str | Path) -> Any:
         for table in ("nodes", "edges", "clusters", "modules"):
             p = idx / f"{table}.parquet"
             if not p.exists():
-                raise LeanMapsError(f"index is missing {p.name} in {idx}")
+                raise ProofZoomError(f"index is missing {p.name} in {idx}")
             con.execute(
                 f"CREATE VIEW {table} AS SELECT * FROM read_parquet({_sql_str(str(p))})"
             )
@@ -652,7 +652,7 @@ def load_index_graph(index_dir: str | Path) -> dict[str, Any]:
 def _load_index_meta(index_dir: Path) -> dict[str, Any]:
     meta_path = index_dir / "meta.json"
     if not meta_path.exists():
-        raise LeanMapsError(f"not a leanmaps index (missing meta.json): {index_dir}")
+        raise ProofZoomError(f"not a proofzoom index (missing meta.json): {index_dir}")
     return read_json_maybe_gzip(meta_path)
 
 
@@ -746,9 +746,9 @@ def _create_reach_table(con: Any, table: str, seed: str, direction: str) -> None
         "SELECT count(*) FROM nodes WHERE id = ?", [seed]
     ).fetchone()[0]
     if not exists:
-        raise LeanMapsError(f"unknown seed node id: {seed}")
+        raise ProofZoomError(f"unknown seed node id: {seed}")
     if direction not in ("backward", "forward", "both"):
-        raise LeanMapsError(
+        raise ProofZoomError(
             f"invalid direction {direction!r}; expected backward, forward, or both"
         )
     branch_sql = {
@@ -786,9 +786,9 @@ def _reachable_ids_sql(con: Any, seed: str, direction: str) -> list[str]:
         "SELECT count(*) FROM nodes WHERE id = ?", [seed]
     ).fetchone()[0]
     if not exists:
-        raise LeanMapsError(f"unknown seed node id: {seed}")
+        raise ProofZoomError(f"unknown seed node id: {seed}")
     if direction not in ("backward", "forward", "both"):
-        raise LeanMapsError(
+        raise ProofZoomError(
             f"invalid direction {direction!r}; expected backward, forward, or both"
         )
 
@@ -823,9 +823,9 @@ def _reachable_ids_sql(con: Any, seed: str, direction: str) -> list[str]:
 def _reachable_ids_graph(graph: dict[str, Any], seed: str, direction: str) -> list[str]:
     node_ids = {str(n["id"]) for n in graph["nodes"]}
     if seed not in node_ids:
-        raise LeanMapsError(f"unknown seed node id: {seed}")
+        raise ProofZoomError(f"unknown seed node id: {seed}")
     if direction not in ("backward", "forward", "both"):
-        raise LeanMapsError(
+        raise ProofZoomError(
             f"invalid direction {direction!r}; expected backward, forward, or both"
         )
     out_adj: dict[str, list[str]] = {}
@@ -977,7 +977,7 @@ def shortest_path(
     source: str | Path, from_id: str, to_id: str, direction: str = "backward"
 ) -> dict[str, Any]:
     if direction not in ("backward", "forward"):
-        raise LeanMapsError("path direction must be backward or forward")
+        raise ProofZoomError("path direction must be backward or forward")
     src = Path(source)
     if src.is_dir() and (
         (src / "index.duckdb").exists() or (src / "nodes.parquet").exists()
@@ -992,7 +992,7 @@ def shortest_path(
             }
             if from_id not in known or to_id not in known:
                 missing = sorted({from_id, to_id} - known)
-                raise LeanMapsError(f"unknown node id: {', '.join(missing)}")
+                raise ProofZoomError(f"unknown node id: {', '.join(missing)}")
             if direction == "backward":
                 rows = con.execute(
                     "SELECT from_id, to_id FROM edges ORDER BY from_id, to_id"
@@ -1014,7 +1014,7 @@ def shortest_path(
         ids = {str(n["id"]) for n in graph["nodes"]}
         missing = sorted({from_id, to_id} - ids)
         if missing:
-            raise LeanMapsError(f"unknown node id: {', '.join(missing)}")
+            raise ProofZoomError(f"unknown node id: {', '.join(missing)}")
         adj = {}
         for e in graph["edges"]:
             a, b = (
@@ -1095,7 +1095,7 @@ def trust_report(source: str | Path) -> dict[str, Any]:
             )
         ]
     if not any(n["id"] == target for n in nodes):
-        raise LeanMapsError(f"target node {target} is not present in the index")
+        raise ProofZoomError(f"target node {target} is not present in the index")
 
     trust_kinds, compiler_axioms, nonstd = compute_trust_kinds_map(nodes)
     by_id = {n["id"]: n for n in nodes}

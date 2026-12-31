@@ -141,7 +141,7 @@ export function Toolbar({
           ◈
         </span>
         <div>
-          <div className="brand-title">leanmaps</div>
+          <div className="brand-title">proofzoom</div>
           <div className="brand-subtitle">Lean 4 proof dependency map</div>
         </div>
       </div>
@@ -289,7 +289,7 @@ export function Toolbar({
         <button
           type="button"
           className="action-button"
-          title="Open a schema-valid leanmaps JSON file"
+          title="Open a schema-valid proofzoom JSON file"
           onClick={() => fileInputRef.current?.click()}
         >
           Open JSON

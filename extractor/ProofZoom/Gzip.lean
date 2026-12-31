@@ -1,6 +1,6 @@
 import Lean
 
-namespace LeanMaps.Gzip
+namespace ProofZoom.Gzip
 
 /--
 Deterministic, dependency-free gzip encoder (RFC 1952 + RFC 1951).
@@ -235,4 +235,4 @@ def gzip (bytes : ByteArray) : ByteArray := Id.run do
 def gzipText (text : String) : ByteArray :=
   gzip text.toUTF8
 
-end LeanMaps.Gzip
+end ProofZoom.Gzip

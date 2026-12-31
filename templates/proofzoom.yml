@@ -1,34 +1,34 @@
-# leanmaps proof-map publishing template
+# proofzoom proof-map publishing template
 #
-# Copy this file into `.github/workflows/leanmaps.yml` in your Lean 4 project.
+# Copy this file into `.github/workflows/proofzoom.yml` in your Lean 4 project.
 # Fill in the TODO placeholders below, then enable GitHub Pages with
 # "Source: GitHub Actions" in the repository settings.
 #
 # What it does:
 #   1. Builds your Lean project (using the toolchain pinned in lean-toolchain).
-#   2. Checks out and builds the leanmaps extractor at LEANMAPS_REF.
+#   2. Checks out and builds the proofzoom extractor at PROOFZOOM_REF.
 #   3. Extracts THEOREM into a deterministic gzipped graph (graph.json.gz)
 #      and an integer-indexed sharded tile bundle (bundle/).
-#   4. Builds the open-source leanmaps viewer and publishes them to Pages.
+#   4. Builds the open-source proofzoom viewer and publishes them to Pages.
 #      The landing page redirects to the viewer with ?bundle=<bundle/> for
 #      lazy detail loading (single-file ?source=<graph.json.gz> also works).
 #      No server or LLM is involved.
 #
 # Toolchain matching (important):
 #   The extractor loads oleans compiled by your project, so your project's
-#   `lean-toolchain` MUST match leanmaps' pinned toolchain (currently
+#   `lean-toolchain` MUST match proofzoom's pinned toolchain (currently
 #   leanprover/lean4:v4.37.1). The workflow fails early with a clear message if
 #   they differ. To use another Lean version, change the toolchain pins in BOTH
-#   your project and the leanmaps checkout (examples/, fixtures/, extractor/).
+#   your project and the proofzoom checkout (examples/, fixtures/, extractor/).
 #
 # Required edits:
 #   - THEOREM: fully qualified target declaration, e.g. "MyProject.main_theorem".
-#   - LEANMAPS_REPO / LEANMAPS_REF: keep defaults or point to your fork/ref.
+#   - PROOFZOOM_REPO / PROOFZOOM_REF: keep defaults or point to your fork/ref.
 #   - PROJECT_DIR: path to your Lake project (usually "." at repo root).
 #   - On a custom domain or user/org Pages site, no further edits are needed;
 #     the generated landing page resolves graph.json.gz relative to its own URL.
 
-name: Publish leanmaps proof map
+name: Publish proofzoom proof map
 
 on:
   push:
@@ -49,10 +49,10 @@ env:
   THEOREM: "MyProject.main_theorem"
   # TODO: set the Lake project path inside this repository (usually ".").
   PROJECT_DIR: "."
-  # Optional: pin the leanmaps tool repository (owner/repo) and ref.
-  LEANMAPS_REPO: "jrvrc/leanmaps"
-  LEANMAPS_REF: "v0.5.0"
-  LEANMAPS_TOOL_DIR: ".leanmaps-tool"
+  # Optional: pin the proofzoom tool repository (owner/repo) and ref.
+  PROOFZOOM_REPO: "jrvrc/proofzoom"
+  PROOFZOOM_REF: "v0.5.0"
+  PROOFZOOM_TOOL_DIR: ".proofzoom-tool"
   SITE_DIR: "_site"
 
 jobs:
@@ -62,12 +62,12 @@ jobs:
       - name: Check out your Lean project
         uses: actions/checkout@v4
 
-      - name: Check out leanmaps extractor + viewer
+      - name: Check out proofzoom extractor + viewer
         uses: actions/checkout@v4
         with:
-          repository: ${{ env.LEANMAPS_REPO }}
-          ref: ${{ env.LEANMAPS_REF }}
-          path: ${{ env.LEANMAPS_TOOL_DIR }}
+          repository: ${{ env.PROOFZOOM_REPO }}
+          ref: ${{ env.PROOFZOOM_REF }}
+          path: ${{ env.PROOFZOOM_TOOL_DIR }}
 
       - name: Set up elan (Lean toolchain manager)
         shell: bash
@@ -76,15 +76,15 @@ jobs:
             | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
-      - name: Verify lean-toolchain matches leanmaps
+      - name: Verify lean-toolchain matches proofzoom
         shell: bash
         run: |
           user_tc="$(tr -d '[:space:]' < "$PROJECT_DIR/lean-toolchain")"
-          tool_tc="$(tr -d '[:space:]' < "$LEANMAPS_TOOL_DIR/extractor/lean-toolchain")"
+          tool_tc="$(tr -d '[:space:]' < "$PROOFZOOM_TOOL_DIR/extractor/lean-toolchain")"
           echo "project toolchain:  $user_tc"
-          echo "leanmaps toolchain: $tool_tc"
+          echo "proofzoom toolchain: $tool_tc"
           if [ "$user_tc" != "$tool_tc" ]; then
-            echo "::error::Toolchain mismatch. Update your project's lean-toolchain to $tool_tc (or patch leanmaps toolchain pins in your fork) and retry."
+            echo "::error::Toolchain mismatch. Update your project's lean-toolchain to $tool_tc (or patch proofzoom toolchain pins in your fork) and retry."
             exit 1
           fi
 
@@ -94,10 +94,10 @@ jobs:
           cd "$PROJECT_DIR"
           lake build
 
-      - name: Build the leanmaps extractor
+      - name: Build the proofzoom extractor
         shell: bash
         run: |
-          cd "$LEANMAPS_TOOL_DIR/extractor"
+          cd "$PROOFZOOM_TOOL_DIR/extractor"
           lake build
 
       - name: Extract deterministic graph.json.gz and sharded bundle
@@ -106,8 +106,8 @@ jobs:
           mkdir -p "$SITE_DIR"
           workspace_root="$(pwd)"
           project_root="$(cd "$PROJECT_DIR" && pwd)"
-          cd "$LEANMAPS_TOOL_DIR/extractor"
-          lake exe leanmaps "$project_root" "$THEOREM" --with-steps \
+          cd "$PROOFZOOM_TOOL_DIR/extractor"
+          lake exe proofzoom "$project_root" "$THEOREM" --with-steps \
             --out "$workspace_root/$SITE_DIR/graph.json.gz" \
             --bundle-dir "$workspace_root/$SITE_DIR/bundle"
           cd "$workspace_root"
@@ -124,13 +124,13 @@ jobs:
         with:
           version: 12
 
-      - name: Build the leanmaps viewer
+      - name: Build the proofzoom viewer
         shell: bash
         run: |
-          pnpm --dir "$LEANMAPS_TOOL_DIR/web" install --frozen-lockfile
-          pnpm --dir "$LEANMAPS_TOOL_DIR/web" build
+          pnpm --dir "$PROOFZOOM_TOOL_DIR/web" install --frozen-lockfile
+          pnpm --dir "$PROOFZOOM_TOOL_DIR/web" build
           mkdir -p "$SITE_DIR/viewer"
-          cp -R "$LEANMAPS_TOOL_DIR/web/dist/." "$SITE_DIR/viewer/"
+          cp -R "$PROOFZOOM_TOOL_DIR/web/dist/." "$SITE_DIR/viewer/"
 
       - name: Write Pages landing page (redirects to viewer?bundle=...)
         shell: bash
@@ -141,14 +141,14 @@ jobs:
             <head>
               <meta charset="utf-8" />
               <meta name="viewport" content="width=device-width, initial-scale=1" />
-              <title>leanmaps</title>
+              <title>proofzoom</title>
               <style>
                 body { font-family: system-ui, sans-serif; padding: 2rem; color: #0f172a; }
                 a { color: #4338ca; }
               </style>
             </head>
             <body>
-              <p>Opening this proof map in the leanmaps viewer…</p>
+              <p>Opening this proof map in the proofzoom viewer…</p>
               <p>
                 <a id="bundle-link" href="./viewer/index.html">Open viewer manually</a>
                 · <a id="source-link" href="./viewer/index.html">Open single-file graph</a>

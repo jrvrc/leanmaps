@@ -16,7 +16,9 @@ export interface ProgressSummary {
   byClusterId: Record<string, ProgressCount>;
 }
 
-const STORAGE_PREFIX = "leanmaps.understood.v1";
+const STORAGE_PREFIX = "proofzoom.understood.v1";
+// Retained read fallback for progress stored before the repository rename.
+const LEGACY_STORAGE_PREFIX = "leanmaps.understood.v1";
 
 function compareStrings(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -58,6 +60,10 @@ export function progressStorageKey(graph: Graph): string {
   return `${STORAGE_PREFIX}:${graph.target}:${graphIdentityHash(graph)}`;
 }
 
+function legacyProgressStorageKey(graph: Graph): string {
+  return `${LEGACY_STORAGE_PREFIX}:${graph.target}:${graphIdentityHash(graph)}`;
+}
+
 /**
  * Trackable nodes are project-relevant declarations (not L3 step nodes,
  * external library nodes, or folded plumbing boilerplate).
@@ -88,7 +94,9 @@ export function loadUnderstoodIds(
 ): Set<string> {
   if (!storage) return new Set();
   try {
-    const raw = storage.getItem(progressStorageKey(graph));
+    const raw =
+      storage.getItem(progressStorageKey(graph)) ??
+      storage.getItem(legacyProgressStorageKey(graph));
     if (!raw) return new Set();
     const parsed: unknown = JSON.parse(raw);
     if (Array.isArray(parsed)) {
@@ -115,8 +123,13 @@ export function saveUnderstoodIds(
   const sanitized = [...sanitizeUnderstoodIds(graph, ids)].sort(compareStrings);
   try {
     const key = progressStorageKey(graph);
-    if (sanitized.length === 0) storage.removeItem(key);
-    else storage.setItem(key, JSON.stringify(sanitized));
+    if (sanitized.length === 0) {
+      storage.removeItem(key);
+      storage.removeItem(legacyProgressStorageKey(graph));
+    } else {
+      storage.setItem(key, JSON.stringify(sanitized));
+      storage.removeItem(legacyProgressStorageKey(graph));
+    }
   } catch {
     // localStorage may be unavailable or full; tracking still works in memory.
   }
@@ -129,6 +142,7 @@ export function clearUnderstoodIds(
   if (!storage) return;
   try {
     storage.removeItem(progressStorageKey(graph));
+    storage.removeItem(legacyProgressStorageKey(graph));
   } catch {
     // Ignore storage failures.
   }

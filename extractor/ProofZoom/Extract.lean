@@ -1,12 +1,12 @@
 import Lean
-import LeanMaps.Types
-import LeanMaps.Plumbing
+import ProofZoom.Types
+import ProofZoom.Plumbing
 import Lean.Meta.Instances
 import Lean.Util.CollectAxioms
 
 open Lean
 
-namespace LeanMaps
+namespace ProofZoom
 
 /-- Location and type information for a declaration, before JSON encoding. -/
 structure RawNode where
@@ -205,13 +205,13 @@ private def normalizeStatement (s : String) : String :=
   parts.foldl (fun acc p => if acc.isEmpty then p else acc ++ " " ++ p) ""
 
 private def runMeta {α : Type} (env : Environment) (act : Meta.MetaM α) : IO α := do
-  let ctx : Core.Context := { fileName := "<leanmaps>", fileMap := default }
+  let ctx : Core.Context := { fileName := "<proofzoom>", fileMap := default }
   let s : Core.State := { env := env }
   let (a, _, _) ← Meta.MetaM.toIO act ctx s
   return a
 
 private def runCore {α : Type} (env : Environment) (act : Core.CoreM α) : IO α := do
-  let ctx : Core.Context := { fileName := "<leanmaps>", fileMap := default }
+  let ctx : Core.Context := { fileName := "<proofzoom>", fileMap := default }
   let s : Core.State := { env := env }
   Core.CoreM.toIO' act ctx s
 
@@ -535,4 +535,4 @@ def finalizeGraph (env : Environment) (raw : RawGraph) (projectRoot : System.Fil
     metaInfo := graphMeta
   }
 
-end LeanMaps
+end ProofZoom

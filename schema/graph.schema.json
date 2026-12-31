@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://leanmaps.local/schema/graph.schema.json",
-  "title": "leanmaps dependency graph",
-  "description": "Deterministic unified dependency graph emitted by the leanmaps Lean 4 extractor, including M2 graph analyses (plumbing, transitive reduction, dominators/clusters, prominence with compact on-demand boundary counts), deterministic node comprehension metadata (source snippets and structured signature parts), AI-proof trust-boundary flags (`usesNativeDecide`, `containsNativeDecide`), and Milestone 5 L3 proof steps with before/after states and structured diffs.",
+  "$id": "https://proofzoom.local/schema/graph.schema.json",
+  "title": "proofzoom dependency graph",
+  "description": "Deterministic unified dependency graph emitted by the proofzoom Lean 4 extractor, including M2 graph analyses (plumbing, transitive reduction, dominators/clusters, prominence with compact on-demand boundary counts), deterministic node comprehension metadata (source snippets and structured signature parts), AI-proof trust-boundary flags (`usesNativeDecide`, `containsNativeDecide`), and Milestone 5 L3 proof steps with before/after states and structured diffs.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -22,7 +22,7 @@
     },
     "generator": {
       "const": "leanmaps-extractor",
-      "description": "Identifier of the program that produced the graph."
+      "description": "Wire-format identifier of the program that produced the graph; retained for backward compatibility with existing v1.1.0-v3.0.0 graphs and bundles."
     },
     "target": {
       "type": "string",

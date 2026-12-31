@@ -28,7 +28,7 @@ dependency at runtime.
 
 ## Commands
 - Build & run Lean extractor on fixture:
-  `cd extractor && lake build && lake exe leanmaps ../fixtures <TheoremName> --out /tmp/graph.json`
+  `cd extractor && lake build && lake exe proofzoom ../fixtures <TheoremName> --out /tmp/graph.json`
 - Verify schema:
   `pnpm --dir web run validate-schema /tmp/graph.json`
 - Web dev / build / test:

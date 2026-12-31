@@ -1,9 +1,9 @@
 import Lean
-import LeanMaps.Types
+import ProofZoom.Types
 
 open Lean
 
-namespace LeanMaps.Dominators
+namespace ProofZoom.Dominators
 
 private abbrev BoolMap := Std.TreeMap String Bool
 private abbrev ArrayMap := Std.TreeMap String (Array String)
@@ -138,4 +138,4 @@ def subtreeSize (info : Info) (root : String) : Nat :=
 def immediateDominator? (info : Info) (id : String) : Option String :=
   info.immediateDominators.get? id
 
-end LeanMaps.Dominators
+end ProofZoom.Dominators

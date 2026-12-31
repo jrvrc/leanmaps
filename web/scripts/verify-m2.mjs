@@ -13,7 +13,7 @@ const webDir = path.resolve(here, "..");
 const repoRoot = path.resolve(webDir, "..");
 const extractorDir = path.join(repoRoot, "extractor");
 
-const tmpDir = mkdtempSync(path.join(os.tmpdir(), "leanmaps-m2-"));
+const tmpDir = mkdtempSync(path.join(os.tmpdir(), "proofzoom-m2-"));
 
 function childEnv() {
   const env = { ...process.env };
@@ -954,7 +954,7 @@ function main() {
         "lake",
         [
           "exe",
-          "leanmaps",
+          "proofzoom",
           target.projectDir,
           target.name,
           "--with-steps",
@@ -969,7 +969,7 @@ function main() {
     for (const out of [gz1, gz2]) {
       run(
         "lake",
-        ["exe", "leanmaps", target.projectDir, target.name, "--with-steps", "--out", out],
+        ["exe", "proofzoom", target.projectDir, target.name, "--with-steps", "--out", out],
         { cwd: extractorDir },
       );
     }
@@ -1032,7 +1032,7 @@ function main() {
     const noStepsOut = path.join(tmpDir, `${target.slug}-no-steps.json`);
     run(
       "lake",
-      ["exe", "leanmaps", target.projectDir, target.name, "--no-steps", "--out", noStepsOut],
+      ["exe", "proofzoom", target.projectDir, target.name, "--no-steps", "--out", noStepsOut],
       { cwd: extractorDir },
     );
     const noStepsGraph = JSON.parse(readFileSync(noStepsOut, "utf8"));
@@ -1054,7 +1054,7 @@ function main() {
     for (const streamDir of [stream1, stream2]) {
       run(
         "lake",
-        ["exe", "leanmaps", target.projectDir, target.name, "--stream-ndjson", streamDir],
+        ["exe", "proofzoom", target.projectDir, target.name, "--stream-ndjson", streamDir],
         { cwd: extractorDir },
       );
     }

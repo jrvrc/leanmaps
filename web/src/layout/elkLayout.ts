@@ -48,7 +48,7 @@ const defaultDispatcher = new LayoutDispatcher({
       ? () =>
           new Worker(new URL("./layout.worker.ts", import.meta.url), {
             type: "module",
-            name: "leanmaps-elk-layout",
+            name: "proofzoom-elk-layout",
           }) as unknown as LayoutWorkerLike
       : undefined,
   runDirect: runDirectElkLayout,

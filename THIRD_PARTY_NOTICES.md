@@ -1,9 +1,9 @@
 # Third-party notices
 
-`leanmaps` is Copyright 2026 jrvrc and licensed under the Apache License 2.0
+`proofzoom` is Copyright 2026 jrvrc and licensed under the Apache License 2.0
 (see [`LICENSE`](LICENSE)).
 
-This file summarizes the third-party software used by `leanmaps`. Versions below
+This file summarizes the third-party software used by `proofzoom`. Versions below
 were verified against `web/pnpm-lock.yaml` and the installed packages in
 `web/node_modules/` for the `v0.5.0` release (70 unique package/version entries
 scanned via each package's `package.json` `license` field; the web dependency
@@ -54,7 +54,7 @@ These packages are bundled into or loaded by the production web viewer.
 
 ### `elkjs` (EPL-2.0) notice
 
-`elkjs@0.12.2` is distributed under `EPL-2.0 OR GPL-3.0-or-later`. `leanmaps`
+`elkjs@0.12.2` is distributed under `EPL-2.0 OR GPL-3.0-or-later`. `proofzoom`
 uses it unmodified as an npm dependency under the Eclipse Public License 2.0
 (EPL-2.0); we do not vendor, patch, or redistribute a modified copy of its
 source.
@@ -71,7 +71,7 @@ web build should retain this notice and the EPL-2.0 terms for `elkjs`.
 
 ## Offline indexer optional dependency (not bundled in the web viewer)
 
-`index/leanmaps-index` and `index/leanmaps_index.py` use DuckDB over local
+`index/proofzoom-index` and `index/proofzoom_index.py` use DuckDB over local
 Parquet/NDJSON files. Users install it separately with the minimal requirement
 in [`index/requirements.txt`](index/requirements.txt):
 
@@ -118,7 +118,7 @@ browser runtime bundle.
 `lightningcss-linux-x64-gnu@1.33.0` are licensed under the Mozilla Public
 License 2.0 (MPL-2.0), a weak-copyleft license.
 
-- Dependency path: `vite@8.4.6` (a `devDependency` of `leanmaps-web`) →
+- Dependency path: `vite@8.4.6` (a `devDependency` of `proofzoom-web`) →
   `lightningcss@1.33.0`; `pnpm list --prod` excludes it.
 - It is used unmodified as an npm dependency only at build time by Vite for CSS
   transformation/minification. Its JavaScript/native code is not bundled into
@@ -133,7 +133,7 @@ License 2.0 (MPL-2.0), a weak-copyleft license.
 All 70 installed npm package/version entries were checked; the optional Python `duckdb==2.0.1` package is additionally MIT-licensed. No dependency was found
 under GPL-only, AGPL, LGPL, SSPL, CC-BY-NC, a proprietary license, `UNLICENSED`,
 or with a missing license field. The only GPL-family option observed is the
-alternative `GPL-3.0-or-later` arm of `elkjs`'s dual license, which `leanmaps`
+alternative `GPL-3.0-or-later` arm of `elkjs`'s dual license, which `proofzoom`
 does not select. The only weak-copyleft licenses found are `elkjs` (EPL-2.0, a
 runtime dependency; text included in `LICENSES/EPL-2.0.txt`) and `lightningcss`
 (MPL-2.0, build-time only through Vite; not runtime-bundled).

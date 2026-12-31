@@ -1,9 +1,9 @@
 import Lean
-import LeanMaps.Types
+import ProofZoom.Types
 
 open Lean Lean.Elab Lean.Meta
 
-namespace LeanMaps.InfoSteps
+namespace ProofZoom.InfoSteps
 
 private abbrev StringMap (α : Type) := Std.TreeMap String α
 
@@ -740,4 +740,4 @@ def attachSteps (g : Graph) (projectRoot : System.FilePath) : IO Graph := do
     let allNodes := (g.nodes ++ stepNodes).qsort fun a b => a.id < b.id
     return { g with nodes := allNodes }
 
-end LeanMaps.InfoSteps
+end ProofZoom.InfoSteps

@@ -1,9 +1,9 @@
-import LeanMaps.Types
+import ProofZoom.Types
 import Lean
 
 open Lean
 
-namespace LeanMaps
+namespace ProofZoom
 
 def sourceToJson (s : SourceSpan) : Json :=
   Json.mkObj [
@@ -380,4 +380,4 @@ def parseGraphNodesJsonText (text : String) : Except String (Array Node) := do
   let nodesJson ← j.getObjVal? "nodes"
   parseNodesJson nodesJson
 
-end LeanMaps
+end ProofZoom

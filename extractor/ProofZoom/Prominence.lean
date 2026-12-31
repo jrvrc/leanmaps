@@ -1,10 +1,10 @@
 import Lean
-import LeanMaps.Types
-import LeanMaps.Dominators
+import ProofZoom.Types
+import ProofZoom.Dominators
 
 open Lean
 
-namespace LeanMaps.Prominence
+namespace ProofZoom.Prominence
 
 private abbrev NatMap := Std.TreeMap String Nat
 
@@ -82,4 +82,4 @@ def apply (g : Graph) (di : Dominators.Info) : Graph :=
     landmarks := landmarks
   }
 
-end LeanMaps.Prominence
+end ProofZoom.Prominence

@@ -1,5 +1,5 @@
 /-!
-A small, dependency-free Lean fixture for leanmaps.
+A small, dependency-free Lean fixture for proofzoom.
 
 It contains a chain of elementary arithmetic lemmas, helper definitions, a
 typeclass instance, a diamond of dependencies, and a second theorem that both

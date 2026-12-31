@@ -1,4 +1,4 @@
-# leanmaps — v1 Spec
+# proofzoom — v1 Spec
 
 ## Goal
 Turn a Lean 4 theorem and its transitive project dependencies (plus top-level

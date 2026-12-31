@@ -1,11 +1,11 @@
 import Lean
-import LeanMaps.Types
-import LeanMaps.Json
-import LeanMaps.Bundle
+import ProofZoom.Types
+import ProofZoom.Json
+import ProofZoom.Bundle
 
 open Lean
 
-namespace LeanMaps.Ndjson
+namespace ProofZoom.Ndjson
 
 /-- Streaming Phase-1 export format version. -/
 def streamFormatVersion : String := "1.0.0"
@@ -68,7 +68,7 @@ private def clusterLine (idx : Nat) (nodeIdx : NatMap) (clusterIdx : NatMap)
     ("depth", natJson c.depth),
     ("memberIndices", Json.arr memberIndices),
     ("childClusterIndices", Json.arr childIndices),
-    ("boundaryCounts", LeanMaps.boundaryCountsToJson c.boundaryCounts),
+    ("boundaryCounts", ProofZoom.boundaryCountsToJson c.boundaryCounts),
     ("containsSorry", Json.bool c.containsSorry),
     ("containsNonStandardAxiom", Json.bool c.containsNonStandardAxiom),
     ("containsNativeDecide", Json.bool c.containsNativeDecide)
@@ -162,12 +162,12 @@ def writeStreamNdjson (g : Graph) (dir : System.FilePath) : IO Unit := do
     ("schemaVersion", Json.str g.schemaVersion),
     ("generator", Json.str g.generator),
     ("target", Json.str g.target),
-    ("meta", LeanMaps.metaToJson g.metaInfo),
-    ("trustBoundary", LeanMaps.Bundle.trustBoundaryJson g),
+    ("meta", ProofZoom.metaToJson g.metaInfo),
+    ("trustBoundary", ProofZoom.Bundle.trustBoundaryJson g),
     ("nodeCount", natJson nodes.size),
     ("edgeCount", natJson g.edges.size),
     ("clusterCount", natJson clusters.size)
   ]
   IO.FS.writeFile (dir / "meta.json") (metaJson.pretty ++ "\n")
 
-end LeanMaps.Ndjson
+end ProofZoom.Ndjson

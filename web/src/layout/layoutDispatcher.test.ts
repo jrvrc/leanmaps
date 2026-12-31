@@ -26,7 +26,7 @@ class FakeWorker implements LayoutWorkerLike {
   }
 }
 
-const PAYLOAD = { root: { id: "__leanmaps_root__", children: [] }, kinds: [] } as unknown as ElkLayoutPayload;
+const PAYLOAD = { root: { id: "__proofzoom_root__", children: [] }, kinds: [] } as unknown as ElkLayoutPayload;
 
 const RESULT: LayoutResult = {
   nodes: [

@@ -204,7 +204,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         if (!cancelled && requestId === requestIdRef.current) {
           window.clearTimeout(slowTimer);
           setShowSlowLayout(false);
-          console.error("leanmaps layout failed", error);
+          console.error("proofzoom layout failed", error);
         }
       });
     return () => {
@@ -578,7 +578,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         <div className="drop-overlay" aria-hidden="true">
           <div className="drop-overlay-card">
             <span className="drop-overlay-icon">⇪</span>
-            <span>Drop a schema-valid leanmaps .json or .json.gz file to open it</span>
+            <span>Drop a schema-valid proofzoom .json or .json.gz file to open it</span>
           </div>
         </div>
       ) : null}

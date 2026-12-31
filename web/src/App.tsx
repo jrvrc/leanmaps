@@ -82,6 +82,9 @@ interface ActiveBundleState {
   detailErrors: Record<string, string>;
 }
 
+const WORKSPACE_ROOT_KEY = "proofzoom.workspaceRoot";
+const LEGACY_WORKSPACE_ROOT_KEY = "leanmaps.workspaceRoot";
+
 function browserStorage(): StorageLike | null {
   try {
     if (typeof window === "undefined" || !window.localStorage) return null;
@@ -134,7 +137,11 @@ export default function App() {
   const [sourceLoadingUrl, setSourceLoadingUrl] = useState<string | null>(null);
   const [workspaceRoot, setWorkspaceRoot] = useState<string>(() => {
     try {
-      return window.localStorage.getItem("leanmaps.workspaceRoot") ?? "";
+      return (
+        window.localStorage.getItem(WORKSPACE_ROOT_KEY) ??
+        window.localStorage.getItem(LEGACY_WORKSPACE_ROOT_KEY) ??
+        ""
+      );
     } catch {
       return "";
     }
@@ -591,9 +598,11 @@ export default function App() {
     setWorkspaceRoot(value);
     try {
       if (value.trim().length === 0) {
-        window.localStorage.removeItem("leanmaps.workspaceRoot");
+        window.localStorage.removeItem(WORKSPACE_ROOT_KEY);
+        window.localStorage.removeItem(LEGACY_WORKSPACE_ROOT_KEY);
       } else {
-        window.localStorage.setItem("leanmaps.workspaceRoot", value);
+        window.localStorage.setItem(WORKSPACE_ROOT_KEY, value);
+        window.localStorage.removeItem(LEGACY_WORKSPACE_ROOT_KEY);
       }
     } catch {
       // Local storage is optional; the input still works for this session.
@@ -815,7 +824,7 @@ export default function App() {
           <Suspense
             fallback={
               <aside className="brief-drawer" aria-label="Proof Brief">
-                <div className="brief-subtitle">Loading Proof Brief…</div>
+                <div className="brief-subtitle">proofzoom · loading Proof Brief…</div>
               </aside>
             }
           >

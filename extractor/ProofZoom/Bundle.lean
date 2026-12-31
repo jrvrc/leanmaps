@@ -1,11 +1,11 @@
 import Lean
-import LeanMaps.Types
-import LeanMaps.Json
-import LeanMaps.Gzip
+import ProofZoom.Types
+import ProofZoom.Json
+import ProofZoom.Gzip
 
 open Lean
 
-namespace LeanMaps.Bundle
+namespace ProofZoom.Bundle
 
 private abbrev NatMap := Std.TreeMap String Nat
 private abbrev StringMap := Std.TreeMap String String
@@ -47,11 +47,11 @@ private def compactNodeToJson (idxMap : NatMap) (i : Nat) (n : Node) : Json :=
     ("module", Json.str n.module),
     ("isProjectLocal", Json.bool n.isProjectLocal),
     ("source", match n.source? with
-      | some s => LeanMaps.sourceToJson s
+      | some s => ProofZoom.sourceToJson s
       | none => Json.null),
     ("statementPreview", Json.str (truncatePreview 220 n.statement)),
-    ("axioms", LeanMaps.stringArrayToJson n.axioms),
-    ("nonStandardAxioms", LeanMaps.stringArrayToJson n.nonStandardAxioms),
+    ("axioms", ProofZoom.stringArrayToJson n.axioms),
+    ("nonStandardAxioms", ProofZoom.stringArrayToJson n.nonStandardAxioms),
     ("hasSorry", Json.bool n.hasSorry),
     ("usesNativeDecide", Json.bool n.usesNativeDecide),
     ("isPlumbing", Json.bool n.isPlumbing),
@@ -59,7 +59,7 @@ private def compactNodeToJson (idxMap : NatMap) (i : Nat) (n : Node) : Json :=
       | some r => Json.str r
       | none => Json.null),
     ("prominence", natJson n.prominence),
-    ("prominenceBreakdown", LeanMaps.prominenceBreakdownToJson n.prominenceBreakdown),
+    ("prominenceBreakdown", ProofZoom.prominenceBreakdownToJson n.prominenceBreakdown),
     ("isLandmark", Json.bool n.isLandmark)
   ]
   let fields := match n.parentDecl? with
@@ -84,16 +84,16 @@ private def detailNodeToJson (i : Nat) (n : Node) : Json :=
   ]
   let fields := optStringField fields "sourceSnippet" n.sourceSnippet?
   let fields := match n.signatureParts? with
-    | some parts => fields ++ [("signatureParts", LeanMaps.signaturePartsToJson parts)]
+    | some parts => fields ++ [("signatureParts", ProofZoom.signaturePartsToJson parts)]
     | none => fields
   let fields := match n.stateBefore? with
-    | some s => fields ++ [("stateBefore", LeanMaps.proofStateToJson s)]
+    | some s => fields ++ [("stateBefore", ProofZoom.proofStateToJson s)]
     | none => fields
   let fields := match n.stateAfter? with
-    | some s => fields ++ [("stateAfter", LeanMaps.proofStateToJson s)]
+    | some s => fields ++ [("stateAfter", ProofZoom.proofStateToJson s)]
     | none => fields
   let fields := match n.stateDiff? with
-    | some d => fields ++ [("stateDiff", LeanMaps.proofStateDiffToJson d)]
+    | some d => fields ++ [("stateDiff", ProofZoom.proofStateDiffToJson d)]
     | none => fields
   Json.mkObj fields
 
@@ -125,7 +125,7 @@ private def compactClusterToJson (nodeIdx : NatMap) (clusterIdx : ClusterIndexMa
     ("depth", natJson c.depth),
     ("memberIndices", Json.arr memberIndices),
     ("childClusterIndices", Json.arr childIndices),
-    ("boundaryCounts", LeanMaps.boundaryCountsToJson c.boundaryCounts),
+    ("boundaryCounts", ProofZoom.boundaryCountsToJson c.boundaryCounts),
     ("containsSorry", Json.bool c.containsSorry),
     ("containsNonStandardAxiom", Json.bool c.containsNonStandardAxiom),
     ("containsNativeDecide", Json.bool c.containsNativeDecide)
@@ -170,7 +170,7 @@ def trustBoundaryJson (g : Graph) : Json :=
     ("usesNativeDecide", Json.bool (nativeCount > 0)),
     ("nonStandardAxiomCount", natJson nonStandardCount),
     ("usesNativeDecideCount", natJson nativeCount),
-    ("compilerTrustAxioms", LeanMaps.stringArrayToJson trustAxioms)
+    ("compilerTrustAxioms", ProofZoom.stringArrayToJson trustAxioms)
   ]
 
 private def l0Json (g : Graph) (nodeIdx : NatMap) : Json :=
@@ -281,7 +281,7 @@ def writeBundle (g : Graph) (dir : System.FilePath) : IO Unit := do
     ("edges", Json.arr edgeTuples),
     ("landmarks", Json.arr landmarkIndices),
     ("clusters", Json.arr compactClusters),
-    ("meta", LeanMaps.metaToJson g.metaInfo)
+    ("meta", ProofZoom.metaToJson g.metaInfo)
   ]
   let skeletonText := skeletonJson.pretty ++ "\n"
   let skeletonGz := Gzip.gzipText skeletonText
@@ -323,4 +323,4 @@ def writeBundle (g : Graph) (dir : System.FilePath) : IO Unit := do
   ]
   IO.FS.writeFile (dir / "manifest.json") (manifestJson.pretty ++ "\n")
 
-end LeanMaps.Bundle
+end ProofZoom.Bundle

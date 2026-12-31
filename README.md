@@ -1,4 +1,4 @@
-# leanmaps
+# proofzoom
 
 A deterministic, zero-LLM "Google Maps" visualizer for Lean 4 proofs.
 
@@ -6,15 +6,15 @@ A deterministic, zero-LLM "Google Maps" visualizer for Lean 4 proofs.
 [![Lean 4.37.1](https://img.shields.io/badge/Lean-4.37.1-8b5cf6.svg)](examples/lean-toolchain)
 [![Release: v0.5.0](https://img.shields.io/badge/Release-v0.5.0-brightgreen.svg)](#current-scope--roadmap)
 
-![leanmaps animated walkthrough — expanding chapters, semantic zoom, inspector and trace mode](docs/assets/demo.gif)
+![proofzoom animated walkthrough — expanding chapters, semantic zoom, inspector and trace mode](docs/assets/demo.gif)
 
 [Static screenshot (2560×1440)](docs/assets/screenshot.png) · Featured demo: `Sqrt2.irrational_sqrt_two` from [`examples/`](examples/)
 
-`leanmaps` extracts a Lean 4 theorem's transitive project dependencies and internal proof steps into one deterministic JSON graph or a lazy sharded tile bundle, then renders it as an interactive, multi-resolution map. v0.5.0 adds a deterministic **DuckDB + Parquet offline index** and a **Proof Brief / L−1 abstraction layer** (budgeted representation tiers, bottom-up map-reduce, and a citation-verification firewall). Given the same Lean sources and target declaration, the extractor and indexer emit byte-identical outputs; there are no runtime LLM calls, summaries, or network dependencies.
+`proofzoom` extracts a Lean 4 theorem's transitive project dependencies and internal proof steps into one deterministic JSON graph or a lazy sharded tile bundle, then renders it as an interactive, multi-resolution map. v0.5.0 adds a deterministic **DuckDB + Parquet offline index** and a **Proof Brief / L−1 abstraction layer** (budgeted representation tiers, bottom-up map-reduce, and a citation-verification firewall). Given the same Lean sources and target declaration, the extractor and indexer emit byte-identical outputs; there are no runtime LLM calls, summaries, or network dependencies.
 
 ## Try it live
 
-**[Open the live viewer →](https://jrvrc.github.io/leanmaps/)** (replace `jrvrc` with your GitHub username if you fork the repository)
+**[Open the live viewer →](https://jrvrc.github.io/proofzoom/)** (replace `jrvrc` with your GitHub username if you fork the repository)
 
 The web viewer is deployed as a static site to GitHub Pages by [`.github/workflows/pages.yml`](.github/workflows/pages.yml) on every push to `main`; no backend is required. Once enabled, visitors can:
 
@@ -24,7 +24,7 @@ The web viewer is deployed as a static site to GitHub Pages by [`.github/workflo
 
 To publish your fork's copy, enable **GitHub Pages → Source: GitHub Actions** in repository settings and push to `main` (or run the workflow manually via **Actions → Deploy web viewer to GitHub Pages → Run workflow**).
 
-## Why `leanmaps`?
+## Why `proofzoom`?
 
 - **L0 → L1 → L2 (→ L3) semantic zoom**: zooming changes both the map scale and the card detail — from landmark titles to compact chapter cards to full statement previews, plus optional L3 proof steps inside each declaration's cluster.
 - **Dominator-tree chapters**: proof bottlenecks are folded into deterministic chapters. Expanding a chapter preserves sibling anchor context and keeps its exact crossing-edge contract visible.
@@ -32,7 +32,7 @@ To publish your fork's copy, enable **GitHub Pages → Source: GitHub Actions** 
 - **Deterministic prominence, plumbing folding, and transitive reduction**: scores, plumbing classification, and redundant proof edges are computed reproducibly from the graph; transitive edges are marked, not deleted, and `sorry` / non-standard axioms / `native_decide` trust-boundary nodes are never hidden as plumbing.
 - **AI-proof trust-boundary flags**: nodes record `usesNativeDecide` (covering `Lean.ofReduceBool`, `Lean.trustCompiler`, and Lean 4.37's generated `*_native.native_decide.ax*` axiom) and clusters propagate `containsNativeDecide` alongside `containsSorry` and `containsNonStandardAxiom`.
 - **Lazy sharded bundles & Web Worker layout**: `--bundle-dir` emits a tiny manifest, integer-indexed skeleton, and per-module detail shards fetched on demand; ELKjs runs in a dedicated Web Worker with stale-layout cancellation.
-- **Massive-scale offline index**: `--stream-ndjson` emits Phase-1 integer-indexed NDJSON streams; `index/leanmaps-index` ingests them (or bundles/single JSON) into compressed Parquet + an indexed DuckDB database with `stats`, `slice`, `path`, and `trust-report`.
+- **Massive-scale offline index**: `--stream-ndjson` emits Phase-1 integer-indexed NDJSON streams; `index/proofzoom-index` ingests them (or bundles/single JSON) into compressed Parquet + an indexed DuckDB database with `stats`, `slice`, `path`, and `trust-report`.
 - **Proof Brief / L−1 abstraction**: budgeted `full`/`digest`/`stub`/`omitted` tiers, trust-first promotion, untrusted-source fences, deterministic bottom-up `map-reduce` leaf briefs, and a `check-citations` hallucination + unmentioned-trust firewall — also available in the browser **Brief** drawer with zero DuckDB/LLM dependency.
 - **Trace / Directions mode**: click one node for upstream/downstream dependency cones, or two nodes for a shortest dependency path with a compact Directions bar.
 - **Deterministic node comprehension**: role summaries, canonical Given/Proves signature splits, source snippets, and before/after proof-state diffs are derived from source and Lean `InfoTree` data — no generated prose.
@@ -40,7 +40,7 @@ To publish your fork's copy, enable **GitHub Pages → Source: GitHub Actions** 
 ## What's new in v0.5.0
 
 - **Streaming Phase-1 export (`--stream-ndjson <dir>`)**: `.olean`-only, low-memory canonical NDJSON (`nodes.ndjson`, integer-indexed `edges.ndjson`, `clusters.ndjson`, `modules.ndjson`, `meta.json`) so huge multi-module proofs never buffer one giant JSON document. Trust flags (`usesNativeDecide` / `hasSorry` / non-standard axioms) are identical to v0.4.0.
-- **DuckDB + Parquet offline index (`index/leanmaps-index`)**: optional MIT-licensed stack — Python 3 + the `duckdb==2.0.1` wheel (single prebuilt install, no C++/Rust rebuild). Ingests NDJSON streams, v0.4.0 bundles, or single `.json[.gz]` into deterministic compressed Parquet (`nodes.parquet`, `edges.parquet`, `clusters.parquet`, `modules.parquet`), `meta.json`, and an indexed `index.duckdb`; supports out-of-core `--memory-limit` / `--temp-dir` and indexed `stats`, `slice` (`backward` | `forward` | `both`), shortest `path`, and `trust-report` with paths back to the target.
+- **DuckDB + Parquet offline index (`index/proofzoom-index`)**: optional MIT-licensed stack — Python 3 + the `duckdb==2.0.1` wheel (single prebuilt install, no C++/Rust rebuild). Ingests NDJSON streams, v0.4.0 bundles, or single `.json[.gz]` into deterministic compressed Parquet (`nodes.parquet`, `edges.parquet`, `clusters.parquet`, `modules.parquet`), `meta.json`, and an indexed `index.duckdb`; supports out-of-core `--memory-limit` / `--temp-dir` and indexed `stats`, `slice` (`backward` | `forward` | `both`), shortest `path`, and `trust-report` with paths back to the target.
 - **Proof Brief / L−1 abstraction (inspired by `program2prompt`)**: strictly offline/deterministic `plan.json` + `brief.md` with explicit `full` / `digest` / `stub` / `omitted` tiers; the target theorem and `sorry`/`sorryAx`/`native_decide`/non-standard axiom nodes are promoted first and never omitted; exact `edges_included`/`edges_omitted`/`trust_nodes_preserved` accounting and a documented offline token estimator (`ceil(UTF-8 bytes / 4)`). Raw source sits inside balanced, escaped `<untrusted_lean_source>` fences to block prompt injection.
 - **Deterministic bottom-up `map-reduce`**: walks the chapter SCC condensation DAG callees-first, splits large proofs into bounded leaf briefs (`steps/step_0001.md`, …), emits a bounded `reduce.md` + aggregate `plan.json`, and fails loudly with the computed minimum required budget if even a digest-only leaf cannot fit.
 - **Citation-verification firewall (`check-citations`)**: verifies Lean IDs in an external Markdown answer, reports verified IDs, unknown/hallucinated IDs, project IDs outside the sliced proof, and trust-boundary nodes present but unmentioned; non-zero exit on unknown IDs, optional `--strict-trust`. Plus deterministic `diff` for plans/index exports (declarations, trust boundaries, pruning tiers; `--exit-code`).
@@ -56,12 +56,12 @@ To publish your fork's copy, enable **GitHub Pages → Source: GitHub Actions** 
 ### Previously in v0.4.0
 
 
-- **Two-phase per-module `InfoTree` extraction**: `--with-steps` now runs a fast `.olean`-only declaration/edge/analysis phase, then spawns an isolated `leanmaps --steps-module ...` subprocess per project module and merges step nodes in canonical sorted order. Each worker exits and frees 100% of its RAM before the next module starts; a failed module warns and keeps the declaration-level graph intact. Peak single-process RSS on the 198-decl benchmark dropped from **4.32 GB → 324 MB** (13.3×), and multi-module step coverage is complete (45 → 490 steps). On the new 1,096-declaration / 16-module benchmark: phase 1 **8.3 s / 349 MB**, `--with-steps` total **30.5 s** with **537 MB max single-process RSS**.
+- **Two-phase per-module `InfoTree` extraction**: `--with-steps` now runs a fast `.olean`-only declaration/edge/analysis phase, then spawns an isolated `proofzoom --steps-module ...` subprocess per project module and merges step nodes in canonical sorted order. Each worker exits and frees 100% of its RAM before the next module starts; a failed module warns and keeps the declaration-level graph intact. Peak single-process RSS on the 198-decl benchmark dropped from **4.32 GB → 324 MB** (13.3×), and multi-module step coverage is complete (45 → 490 steps). On the new 1,096-declaration / 16-module benchmark: phase 1 **8.3 s / 349 MB**, `--with-steps` total **30.5 s** with **537 MB max single-process RSS**.
 - **AI-proof trust-boundary detection (schema `3.0.0`)**: explicit `usesNativeDecide` on nodes and `containsNativeDecide` on clusters for compiler-trust axioms (`Lean.ofReduceBool`, `Lean.trustCompiler`, and generated `native_decide` axioms), propagated to ancestors and never classified as plumbing. Legacy `v1.1.0–v2.0.0` graphs still load and normalize automatically.
 - **Integer-indexed sharded tile bundle (`--bundle-dir <dir>`)**: deterministic, byte-identical `manifest.json` (format `1.0.0`), `skeleton.json.gz` (integer node indices, compact `[srcIdx, dstIdx, flags]` edge tuples, `memberIndices`, heavy details omitted), and `details/<module-slug>.json.gz` shards. Validate the whole directory with `pnpm --dir web run validate-schema <bundle-dir>`; the schema lives in [`schema/bundle.schema.json`](schema/bundle.schema.json). Single `.json`/`.json.gz` output is unchanged.
 - **Lazy bundle viewer**: open remote bundles with `?bundle=<http(s) manifest/directory URL>` or local folders/files via **Open bundle** (`webkitdirectory` + file-list fallback). `manifest.json` + `skeleton.json.gz` render L0/L1 immediately; detail shards are fetched, cached, and merged only when clicking a node or expanding L3 steps, with a lightweight inspector loading state. `?source=`, single-file upload, and drag-and-drop remain fully supported.
 - **ELKjs in a Web Worker**: layout runs off the main UI thread with clean cancellation/ignoring of stale in-flight results on rapid toggles/layer switches (Node/Vitest use a pure direct fallback). `Expand all` guards against rendering >350 DOM nodes at once and suggests expanding one chapter at a time or using **Find** / **Files**.
-- **Toolchain-portable extraction (`scripts/extract.sh`)**: reads the target project's `lean-toolchain`, stages the extractor into `<target>/.lake/leanmaps-extractor` without touching tracked files, builds there, and forwards `--out` / `--bundle-dir` / `--gzip` / `--no-steps`. Mismatched toolchains warn clearly; `--use-target-toolchain` offers an experimental path. Tested with Lean **`v4.37.1`**.
+- **Toolchain-portable extraction (`scripts/extract.sh`)**: reads the target project's `lean-toolchain`, stages the extractor into `<target>/.lake/proofzoom-extractor` without touching tracked files, builds there, and forwards `--out` / `--bundle-dir` / `--gzip` / `--no-steps`. Mismatched toolchains warn clearly; `--use-target-toolchain` offers an experimental path. Tested with Lean **`v4.37.1`**.
 - **Mathlib smoke test (no source compilation)**: checked out `leanprover-community/mathlib4` tag `v4.37.1` and fetched prebuilt cache oleans via `lake exe cache get`; extracted real theorem `Prop.isCompl_iff` from `Mathlib.Order.PropInstances` as a `--bundle-dir` (89 nodes / 140 edges / 18 clusters / 6 steps, 1.93 s, ~1.09 GB peak parent RSS, valid bundle schema).
 - **Scale roadmap**: [`docs/SCALE_1M.md`](docs/SCALE_1M.md) lays out the v0.5.0 path (DuckDB/Onager/DuckPGQ + Parquet, LadybugDB, or Relate; HTTP range-request queries; precomputed CI layout tiles; optional Canvas/WebGL satellite view for 50k–100k+ declarations).
 
@@ -77,15 +77,15 @@ To publish your fork's copy, enable **GitHub Pages → Source: GitHub Actions** 
 
 ## How it compares
 
-| Tool | Main strength | How `leanmaps` differs |
+| Tool | Main strength | How `proofzoom` differs |
 | --- | --- | --- |
-| **leanmaps** | Static, deterministic proof map with semantic zoom, dominator chapters, trace/directions, and opt-in L3 proof-step snapshots | — |
-| **Paperproof** | Interactive natural-deduction proof trees and goal states inside VS Code during Lean development | Focuses on live editor proof trees; `leanmaps` is a standalone static dependency map across declarations with multi-resolution chapters and a shareable JSON contract. |
-| **lean-tui** | Terminal interface for interacting with Lean 4 goals and proof state | `leanmaps` is a browser-based visual graph navigator, not a terminal/editor proof assistant. |
-| **result-graph** | Clean per-declaration dependency figures from a built Lean project (Graphviz/DOT/SVG/PNG), with statement/proof edge handling | `result-graph` excels at crisp publication-style dependency figures; `leanmaps` adds interactive semantic zoom, dominator-tree chapters, plumbing folding, trace/directions, and L3 step diffs. Both are deterministic. |
-| **Lean Atlas** | Interactive web dependency graph for project review, with edge classification and human verification workflow | Different workflow goals: `leanmaps` emphasizes compact proof navigation, exact chapter boundaries, semantic zoom tiers, and before/after proof-state diffs without a review/metadata workflow. |
-| **Lean Blueprint** | LaTeX blueprint/plan linking informal statements to Lean declarations, with planning and coverage tracking | Blueprint is plan/coverage oriented and starts from a blueprint; `leanmaps` derives its map directly from the elaborated Lean environment and source `InfoTree` without requiring a blueprint. |
-| **wiese42/lean-proof-map** | Blueprint comparison and Mathlib proof maps, paired with a closed-source commercial viewer | `leanmaps` offers a fully open-source Apache-2.0 stack (Lean extractor + web viewer) with zero-config dominator chapters, `sorry`/non-standard axiom auditing, and `InfoTree` proof-step diffs; `lean-proof-map` is a strong choice when blueprint comparison over Mathlib proofs is the priority. |
+| **proofzoom** | Static, deterministic proof map with semantic zoom, dominator chapters, trace/directions, and opt-in L3 proof-step snapshots | — |
+| **Paperproof** | Interactive natural-deduction proof trees and goal states inside VS Code during Lean development | Focuses on live editor proof trees; `proofzoom` is a standalone static dependency map across declarations with multi-resolution chapters and a shareable JSON contract. |
+| **lean-tui** | Terminal interface for interacting with Lean 4 goals and proof state | `proofzoom` is a browser-based visual graph navigator, not a terminal/editor proof assistant. |
+| **result-graph** | Clean per-declaration dependency figures from a built Lean project (Graphviz/DOT/SVG/PNG), with statement/proof edge handling | `result-graph` excels at crisp publication-style dependency figures; `proofzoom` adds interactive semantic zoom, dominator-tree chapters, plumbing folding, trace/directions, and L3 step diffs. Both are deterministic. |
+| **Lean Atlas** | Interactive web dependency graph for project review, with edge classification and human verification workflow | Different workflow goals: `proofzoom` emphasizes compact proof navigation, exact chapter boundaries, semantic zoom tiers, and before/after proof-state diffs without a review/metadata workflow. |
+| **Lean Blueprint** | LaTeX blueprint/plan linking informal statements to Lean declarations, with planning and coverage tracking | Blueprint is plan/coverage oriented and starts from a blueprint; `proofzoom` derives its map directly from the elaborated Lean environment and source `InfoTree` without requiring a blueprint. |
+| **wiese42/lean-proof-map** | Blueprint comparison and Mathlib proof maps, paired with a closed-source commercial viewer | `proofzoom` offers a fully open-source Apache-2.0 stack (Lean extractor + web viewer) with zero-config dominator chapters, `sorry`/non-standard axiom auditing, and `InfoTree` proof-step diffs; `lean-proof-map` is a strong choice when blueprint comparison over Mathlib proofs is the priority. |
 
 ## Quickstart (Linux)
 
@@ -108,20 +108,20 @@ export PATH="$HOME/.elan/bin:$PATH"
 # 2. Extract Sqrt2.irrational_sqrt_two with L3 proof steps (enabled by default)
 #    Use an .json.gz path (or add --gzip) for deterministic gzip output.
 #    Add --bundle-dir for a deterministic integer-indexed sharded tile bundle.
-(cd extractor && lake exe leanmaps ../examples Sqrt2.irrational_sqrt_two \
-  --out /tmp/leanmaps-sqrt2.json.gz --bundle-dir /tmp/leanmaps-sqrt2-bundle)
+(cd extractor && lake exe proofzoom ../examples Sqrt2.irrational_sqrt_two \
+  --out /tmp/proofzoom-sqrt2.json.gz --bundle-dir /tmp/proofzoom-sqrt2-bundle)
 
 # 3. Install web tooling and validate raw / .json.gz / bundle directory against the schema
 pnpm --dir web install
-pnpm --dir web run validate-schema /tmp/leanmaps-sqrt2.json.gz
-pnpm --dir web run validate-schema /tmp/leanmaps-sqrt2-bundle
+pnpm --dir web run validate-schema /tmp/proofzoom-sqrt2.json.gz
+pnpm --dir web run validate-schema /tmp/proofzoom-sqrt2-bundle
 
 # 4. (Optional) Offline DuckDB/Parquet index + Proof Brief (needs duckdb==2.0.1)
-(cd extractor && lake exe leanmaps ../examples Sqrt2.irrational_sqrt_two --stream-ndjson /tmp/sqrt2-stream)
+(cd extractor && lake exe proofzoom ../examples Sqrt2.irrational_sqrt_two --stream-ndjson /tmp/sqrt2-stream)
 python3 -m pip install -r index/requirements.txt
-python3 index/leanmaps_index.py ingest /tmp/sqrt2-stream --out /tmp/sqrt2-index
-python3 index/leanmaps_index.py brief /tmp/sqrt2-index --budget 4000 --out-dir /tmp/sqrt2-brief
-python3 index/leanmaps_index.py trust-report /tmp/sqrt2-index
+python3 index/proofzoom_index.py ingest /tmp/sqrt2-stream --out /tmp/sqrt2-index
+python3 index/proofzoom_index.py brief /tmp/sqrt2-index --budget 4000 --out-dir /tmp/sqrt2-brief
+python3 index/proofzoom_index.py trust-report /tmp/sqrt2-index
 
 # 5. Launch the viewer (the example graph is bundled as the featured demo)
 pnpm --dir web dev --host 127.0.0.1
@@ -131,10 +131,10 @@ Open `http://127.0.0.1:5173/`. To try the bundled fixtures as well:
 
 ```bash
 (cd fixtures && lake build)
-(cd extractor && lake exe leanmaps ../fixtures Fixture.main_theorem --out /tmp/main.json)
+(cd extractor && lake exe proofzoom ../fixtures Fixture.main_theorem --out /tmp/main.json)
 pnpm --dir web run validate-schema /tmp/main.json
 
-# Or use the toolchain-portable helper (stages into <target>/.lake/leanmaps-extractor):
+# Or use the toolchain-portable helper (stages into <target>/.lake/proofzoom-extractor):
 scripts/extract.sh fixtures Fixture.main_theorem --out /tmp/main.json.gz
 ```
 
@@ -147,28 +147,28 @@ pnpm --dir web preview --host 127.0.0.1
 
 ### Publish a proof map with GitHub Actions
 
-Copy [`templates/leanmaps.yml`](templates/leanmaps.yml) to `.github/workflows/leanmaps.yml`, fill in the placeholders, and enable **GitHub Pages → Source: GitHub Actions**:
+Copy [`templates/proofzoom.yml`](templates/proofzoom.yml) to `.github/workflows/proofzoom.yml`, fill in the placeholders, and enable **GitHub Pages → Source: GitHub Actions**:
 
 ```yaml
 env:
   THEOREM: "MyProject.main_theorem"  # TODO: your fully qualified target declaration
   PROJECT_DIR: "."                   # TODO: path to your Lake project
-  LEANMAPS_REPO: "jrvrc/leanmaps"
-  LEANMAPS_REF: "v0.5.0"
+  PROOFZOOM_REPO: "jrvrc/proofzoom"
+  PROOFZOOM_REF: "v0.5.0"
 ```
 
-The workflow checks that your project's `lean-toolchain` matches leanmaps' pinned Lean version (currently `leanprover/lean4:v4.37.1`), builds your project and the extractor, emits a deterministic `graph.json.gz` and sharded `bundle/`, builds the viewer with relative asset paths, and publishes them to Pages. The generated landing page opens the viewer directly with `?bundle=<bundle/>` (single-file `?source=<graph.json.gz>` also remains available).
+The workflow checks that your project's `lean-toolchain` matches proofzoom's pinned Lean version (currently `leanprover/lean4:v4.37.1`), builds your project and the extractor, emits a deterministic `graph.json.gz` and sharded `bundle/`, builds the viewer with relative asset paths, and publishes them to Pages. The generated landing page opens the viewer directly with `?bundle=<bundle/>` (single-file `?source=<graph.json.gz>` also remains available).
 
 ## CLI & viewer features
 
 ### Extractor CLI
 
 ```bash
-lake exe leanmaps <project-root> <DeclarationName> \
+lake exe proofzoom <project-root> <DeclarationName> \
   [--out <file>] [--gzip] [--bundle-dir <dir>] [--stream-ndjson <dir>] [--with-steps|--no-steps]
-lake exe leanmaps --steps-module <project-root> <Module> \
+lake exe proofzoom --steps-module <project-root> <Module> \
   --base <base.json> --file <rel.lean> --out <steps.json>   # internal worker
-lake exe leanmaps --version
+lake exe proofzoom --version
 ```
 
 - `<project-root>`: a built Lake project directory containing `.olean` outputs under `.lake/build/lib/lean` (run `lake build` there first). The extractor reads the project's `lean-toolchain` and emits project-local modules plus external core/library nodes.
@@ -176,26 +176,26 @@ lake exe leanmaps --version
 - `--with-steps` / `--no-steps`: L3 `InfoTree` step extraction is **on by default** when source files are available. v0.4.0 isolates Step extraction into a phase-1 `.olean` pass plus per-module `--steps-module` worker subprocesses; `--no-steps` produces a clean declaration-only schema-valid graph. A failed module prints a warning and keeps the declaration-level graph intact.
 - `--bundle-dir <dir>`: additionally emit a byte-identical sharded tile bundle (`manifest.json`, `skeleton.json.gz`, `details/<module-slug>.json.gz`). Validation: `pnpm --dir web run validate-schema <dir>`.
 - `--stream-ndjson <dir>`: `.olean`-only Phase-1 streaming export (`nodes.ndjson`, integer-indexed `edges.ndjson`, `clusters.ndjson`, `modules.ndjson`, `meta.json`) for the offline indexer; never runs Phase-2 step workers. All files are byte-identical across repeated runs.
-- `scripts/extract.sh <target-dir> <TheoremName> [...]`: detects the target's `lean-toolchain`, stages/builds the extractor under `<target>/.lake/leanmaps-extractor`, and forwards output flags without modifying tracked files. Mismatches warn clearly; `--use-target-toolchain` is an experimental opt-in. Tested with Lean `v4.37.1` (and Mathlib4 `v4.37.1` cache oleans).
-- `--version`: prints `leanmaps 0.5.0`.
+- `scripts/extract.sh <target-dir> <TheoremName> [...]`: detects the target's `lean-toolchain`, stages/builds the extractor under `<target>/.lake/proofzoom-extractor`, and forwards output flags without modifying tracked files. Mismatches warn clearly; `--use-target-toolchain` is an experimental opt-in. Tested with Lean `v4.37.1` (and Mathlib4 `v4.37.1` cache oleans).
+- `--version`: prints `proofzoom 0.5.0`.
 
-### Offline index & Proof Brief CLI (`index/leanmaps-index`)
+### Offline index & Proof Brief CLI (`index/proofzoom-index`)
 
 Install the only optional dependency with `python3 -m pip install -r index/requirements.txt` (`duckdb==2.0.1`, MIT; no C++/Rust rebuild). See [`index/README.md`](index/README.md) for the stream/index layout, direction semantics, and determinism notes.
 
 ```bash
-leanmaps-index ingest <ndjson-dir|bundle-dir|graph.json[.gz]> --out <index-dir> \
+proofzoom-index ingest <ndjson-dir|bundle-dir|graph.json[.gz]> --out <index-dir> \
   [--memory-limit 512MB] [--temp-dir <dir>]
-leanmaps-index stats <index-dir>
-leanmaps-index slice <index-dir> --seed <id> --direction backward|forward|both
-leanmaps-index path <index-dir> --from <id> --to <id> [--direction backward|forward]
-leanmaps-index trust-report <index-dir>
-leanmaps-index brief <index|bundle|json> --budget 4000 \
+proofzoom-index stats <index-dir>
+proofzoom-index slice <index-dir> --seed <id> --direction backward|forward|both
+proofzoom-index path <index-dir> --from <id> --to <id> [--direction backward|forward]
+proofzoom-index trust-report <index-dir>
+proofzoom-index brief <index|bundle|json> --budget 4000 \
   [--mode auto|full|slice|skeleton|map-reduce|trust-audit] \
   [--seed <id>] [--direction backward|forward|both] [--focus-trust] [--out-dir <dir>]
-leanmaps-index map-reduce <input> --budget 4000 --out-dir <dir>
-leanmaps-index check-citations <input> <answer.md> [--plan plan.json] [--strict-trust]
-leanmaps-index diff <a> <b> [--format json|text] [--exit-code]
+proofzoom-index map-reduce <input> --budget 4000 --out-dir <dir>
+proofzoom-index check-citations <input> <answer.md> [--plan plan.json] [--strict-trust]
+proofzoom-index diff <a> <b> [--format json|text] [--exit-code]
 ```
 
 - `ingest` emits deterministic ZSTD Parquet tables (`nodes`, `edges`, `clusters`, `modules`), `meta.json` (counts, trust summary, Parquet SHA-256), and an indexed `index.duckdb` for fast local queries; `--memory-limit` and `--temp-dir` enable DuckDB out-of-core spill.
@@ -230,7 +230,7 @@ leanmaps-index diff <a> <b> [--format json|text] [--exit-code]
 - **Exact abstraction**: folding only groups nodes; no real dependency is dropped. Transitive proof edges are marked `isTransitive: true`, not deleted.
 - **Protected warnings & trust boundary**: `sorry` / `sorryAx`, non-standard axioms, and `native_decide` compiler-trust nodes (`usesNativeDecide`, `containsNativeDecide`) are never classified as plumbing or hidden by default; they propagate onto containing clusters and remain visible in the viewer.
 - **Byte-identical bundles**: two consecutive `--bundle-dir` runs produce byte-identical SHA-256 across `manifest.json`, `skeleton.json.gz`, and every `details/*.json.gz` shard (skeleton edges are integer tuples and cluster `memberIndices` avoid repeated Lean names; heavy statements/snippets/signatures/step diffs live only in detail shards).
-- **Schema is the single contract**: `schema/graph.schema.json`, `schema/bundle.schema.json`, the Lean serializer (`extractor/LeanMaps/Types.lean`, `Json.lean`, `Bundle.lean`, `Ndjson.lean`), and TypeScript types (`web/src/types.ts`, `web/src/graph/bundle.ts`, `web/src/graph/brief.ts`) are updated together (graph schema `3.0.0`, bundle format `1.0.0`; viewer accepts and normalizes legacy `1.1.0`–`2.0.0`).
+- **Schema is the single contract**: `schema/graph.schema.json`, `schema/bundle.schema.json`, the Lean serializer (`extractor/ProofZoom/Types.lean`, `Json.lean`, `Bundle.lean`, `Ndjson.lean`), and TypeScript types (`web/src/types.ts`, `web/src/graph/bundle.ts`, `web/src/graph/brief.ts`) are updated together (graph schema `3.0.0`, bundle format `1.0.0`; viewer accepts and normalizes legacy `1.1.0`–`2.0.0`).
 - **Byte-identical offline index/brief**: streaming NDJSON, compressed Parquet tables, `meta.json`, `stats`/`slice`/`trust-report`/`check-citations` outputs, `plan.json`/`brief.md`, and map-reduce leaves/reduce are byte-identical across repeated runs on identical inputs. `index.duckdb` is logically canonical and used for indexed queries, but DuckDB's binary file contains internal database metadata and is not byte-identical across fresh files.
 - **Untrusted-text fencing**: raw snippets/comments in `brief.md` (CLI and browser) are wrapped in balanced `<untrusted_lean_source>` fences with fence-like tags escaped, so untrusted AI-generated Lean comments cannot inject instructions into downstream LLMs.
 

@@ -1,9 +1,9 @@
 import Lean
-import LeanMaps.Types
+import ProofZoom.Types
 
 open Lean
 
-namespace LeanMaps.TransitiveReduction
+namespace ProofZoom.TransitiveReduction
 
 private abbrev StrMap (α : Type) := Std.TreeMap String α
 
@@ -92,4 +92,4 @@ def markTransitiveEdges (g : Graph) : Graph :=
   else
     g
 
-end LeanMaps.TransitiveReduction
+end ProofZoom.TransitiveReduction

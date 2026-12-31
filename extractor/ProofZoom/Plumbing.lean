@@ -1,11 +1,11 @@
 import Lean
-import LeanMaps.Types
+import ProofZoom.Types
 import Lean.Meta.Instances
 import Lean.Meta.Coe
 
 open Lean
 
-namespace LeanMaps.Plumbing
+namespace ProofZoom.Plumbing
 
 /-- Last string component of a name, if any. -/
 private def lastNameComponent (name : Name) : String :=
@@ -75,7 +75,7 @@ def classify (env : Environment) (target : Name) (name : Name)
     (info : ConstantInfo) (isProjectLocal : Bool) : Option String :=
   if name == target then
     none
-  else if name == ``sorryAx || LeanMaps.isNativeDecideTrustAxiom name.toString then
+  else if name == ``sorryAx || ProofZoom.isNativeDecideTrustAxiom name.toString then
     none
   else
     match info with
@@ -124,4 +124,4 @@ def classify (env : Environment) (target : Name) (name : Name)
                   else
                     none
 
-end LeanMaps.Plumbing
+end ProofZoom.Plumbing

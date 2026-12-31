@@ -1,7 +1,7 @@
 import Lake
 open Lake DSL
 
-package «leanmaps-examples» where
+package «proofzoom-examples» where
   leanOptions := #[⟨`autoImplicit, false⟩]
 
 @[default_target]

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""leanmaps-index: deterministic DuckDB/Parquet offline index + Proof Brief CLI.
+"""proofzoom-index: deterministic DuckDB/Parquet offline index + Proof Brief CLI.
 
 Offline-only: no network calls and no LLM API calls. Optional dependency:
     python3 -m pip install duckdb==2.0.1
@@ -22,7 +22,7 @@ from lm_brief import (
     write_brief_outputs,
     write_map_reduce_outputs,
 )
-from lm_common import BudgetError, LeanMapsError, canonical_json, compact_json, load_graph_source
+from lm_common import BudgetError, ProofZoomError, canonical_json, compact_json, load_graph_source
 from lm_index import (
     index_stats,
     ingest,
@@ -58,13 +58,13 @@ def _summary_plan(plan: dict[str, Any], extra: dict[str, Any] | None = None) -> 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="leanmaps-index",
+        prog="proofzoom-index",
         description=(
             "Deterministic offline DuckDB/Parquet index and Proof Brief CLI for "
-            "leanmaps (zero network, zero LLM calls)."
+            "proofzoom (zero network, zero LLM calls)."
         ),
     )
-    parser.add_argument("--version", action="version", version=f"leanmaps-index {VERSION}")
+    parser.add_argument("--version", action="version", version=f"proofzoom-index {VERSION}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("ingest", help="ingest NDJSON / bundle / graph into DuckDB + Parquet")
@@ -234,7 +234,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "check-citations":
             answer_path = args.answer_opt or args.answer
             if not answer_path:
-                raise LeanMapsError(
+                raise ProofZoomError(
                     "check-citations requires an answer Markdown file "
                     "(positional <answer.md> or --answer <answer.md>)"
                 )
@@ -243,8 +243,8 @@ def main(argv: list[str] | None = None) -> int:
             if args.plan:
                 raw_plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))
                 if not isinstance(raw_plan, dict) or "nodes" not in raw_plan:
-                    raise LeanMapsError(
-                        f"{args.plan} is not a leanmaps plan.json"
+                    raise ProofZoomError(
+                        f"{args.plan} is not a proofzoom plan.json"
                     )
                 plan = raw_plan
             result = check_citations_source(
@@ -268,16 +268,16 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             return 0
     except BudgetError as exc:
-        sys.stderr.write(f"leanmaps-index: budget error: {exc}\n")
+        sys.stderr.write(f"proofzoom-index: budget error: {exc}\n")
         return 2
-    except LeanMapsError as exc:
-        sys.stderr.write(f"leanmaps-index: {exc}\n")
+    except ProofZoomError as exc:
+        sys.stderr.write(f"proofzoom-index: {exc}\n")
         return 2
     except FileNotFoundError as exc:
-        sys.stderr.write(f"leanmaps-index: file not found: {exc.filename}\n")
+        sys.stderr.write(f"proofzoom-index: file not found: {exc.filename}\n")
         return 2
     except json.JSONDecodeError as exc:
-        sys.stderr.write(f"leanmaps-index: invalid JSON: {exc}\n")
+        sys.stderr.write(f"proofzoom-index: invalid JSON: {exc}\n")
         return 2
     return 0
 

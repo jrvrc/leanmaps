@@ -1,14 +1,14 @@
 import Lake
 open Lake DSL
 
-package «leanmaps-extractor» where
+package «proofzoom-extractor» where
   leanOptions := #[⟨`autoImplicit, false⟩]
 
 @[default_target]
-lean_lib LeanMaps where
-  roots := #[`LeanMaps]
+lean_lib ProofZoom where
+  roots := #[`ProofZoom]
 
 @[default_target]
-lean_exe leanmaps where
+lean_exe proofzoom where
   root := `Main
   supportInterpreter := true

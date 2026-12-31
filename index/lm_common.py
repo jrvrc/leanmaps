@@ -1,4 +1,4 @@
-"""Shared deterministic helpers for the leanmaps offline indexer and brief tools.
+"""Shared deterministic helpers for the proofzoom offline indexer and brief tools.
 
 No network access, no LLM calls, and no timestamps or absolute paths are ever
 written into canonical outputs. Canonical JSON uses sorted keys, two-space
@@ -31,11 +31,11 @@ TRUST_KIND_ORDER = ("native_decide", "non_standard_axiom", "sorry")
 FIXED_NATIVE_TRUST_AXIOMS = ("Lean.ofReduceBool", "Lean.trustCompiler")
 
 
-class LeanMapsError(RuntimeError):
+class ProofZoomError(RuntimeError):
     """User-facing CLI error."""
 
 
-class BudgetError(LeanMapsError):
+class BudgetError(ProofZoomError):
     """Deterministic budget failure with the computed minimum required budget."""
 
     def __init__(self, minimum_tokens: int, requested_tokens: int, detail: str = "") -> None:
@@ -548,7 +548,7 @@ def load_ndjson_stream_graph(stream_dir: Path) -> dict[str, Any]:
 def load_graph_json_file(path: Path) -> dict[str, Any]:
     obj = read_json_maybe_gzip(path)
     if not isinstance(obj, dict):
-        raise LeanMapsError(f"expected a graph JSON object in {path}")
+        raise ProofZoomError(f"expected a graph JSON object in {path}")
     return normalize_graph_obj(obj)
 
 
@@ -666,11 +666,11 @@ def load_graph_source(path: str | Path) -> dict[str, Any]:
             from lm_index import load_index_graph
 
             return load_index_graph(p)
-        raise LeanMapsError(
-            f"directory {p} is not a leanmaps bundle, NDJSON stream, or index"
+        raise ProofZoomError(
+            f"directory {p} is not a proofzoom bundle, NDJSON stream, or index"
         )
     if not p.exists():
-        raise LeanMapsError(f"input not found: {p}")
+        raise ProofZoomError(f"input not found: {p}")
     return load_graph_json_file(p)
 
 
