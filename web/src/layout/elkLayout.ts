@@ -1,4 +1,3 @@
-import ELK from "elkjs/lib/elk.bundled.js";
 import type { ProjectedGraph } from "../graph/projection";
 import {
   buildElkLayoutPayload,
@@ -35,6 +34,9 @@ export const LARGE_LAYOUT_NODE_THRESHOLD = 350;
 
 /** Direct in-process ELK layout (Node/Vitest fallback and pure-function boundary). */
 export async function runDirectElkLayout(payload: ElkLayoutPayload): Promise<LayoutResult> {
+  // Keep the large ELK engine out of the initial browser bundle; this path is
+  // only used by Node/Vitest or as an explicit direct fallback.
+  const { default: ELK } = await import("elkjs/lib/elk.bundled.js");
   const elk = new ELK();
   const laidOut = await elk.layout(payload.root);
   return decodeElkLayoutResult(laidOut, payload.kinds);

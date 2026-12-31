@@ -1,10 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   BUNDLED_GRAPH_KEYS,
   BUNDLED_GRAPH_LABELS,
-  BUNDLED_GRAPHS,
+  loadBundledGraph,
   type BundledGraphKey,
-} from "./data";
+} from "./data/bundled";
 import {
   createLocalBundleReader,
   createRemoteBundleReader,
@@ -46,12 +54,20 @@ import {
 import { updateTraceSelection } from "./graph/trace";
 import { parseGraphJson } from "./graph/validateGraph";
 import { GraphCanvas, type GraphCanvasHandle } from "./components/GraphCanvas";
-import { BriefDrawer } from "./components/BriefDrawer";
+const BriefDrawer = lazy(() =>
+  import("./components/BriefDrawer").then((module) => ({ default: module.BriefDrawer })),
+);
 import { Inspector } from "./components/Inspector";
 import { Toolbar, type GraphOption } from "./components/Toolbar";
+import type { ProgressSummary } from "./graph/progress";
 import type { Graph } from "./types";
 
 type GraphKey = BundledGraphKey | "custom";
+
+const EMPTY_PROGRESS: ProgressSummary = {
+  overall: { done: 0, total: 0 },
+  byClusterId: {},
+};
 
 interface CustomGraph {
   name: string;
@@ -82,6 +98,10 @@ function isSupportedLocalGraphName(name: string): boolean {
 
 export default function App() {
   const [graphKey, setGraphKey] = useState<GraphKey>("sqrt2_irrational");
+  const [bundledGraphs, setBundledGraphs] = useState<
+    Partial<Record<BundledGraphKey, Graph>>
+  >({});
+  const [bundledLoadNonce, setBundledLoadNonce] = useState(0);
   const [customGraph, setCustomGraph] = useState<CustomGraph | null>(null);
   const [customRevision, setCustomRevision] = useState(0);
   const [activeBundle, setActiveBundle] = useState<ActiveBundleState | null>(null);
@@ -92,10 +112,10 @@ export default function App() {
     nodeCount: number;
   } | null>(null);
 
-  const resolvedGraph: Graph =
-    graphKey === "custom" && customGraph
-      ? customGraph.graph
-      : BUNDLED_GRAPHS[graphKey === "custom" ? "sqrt2_irrational" : graphKey];
+  const resolvedGraph: Graph | null =
+    graphKey === "custom"
+      ? customGraph?.graph ?? null
+      : bundledGraphs[graphKey] ?? null;
 
   const [layer, setLayer] = useState<LayerMode>("proof");
   const [lastMapLayer, setLastMapLayer] = useState<MapLayerMode>("proof");
@@ -104,9 +124,7 @@ export default function App() {
   const [showTransitive, setShowTransitive] = useState(false);
   const [showExternal, setShowExternal] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
-  const [expandedClusterIds, setExpandedClusterIds] = useState<string[]>(() =>
-    collapseToL1ExpandedClusterIds(BUNDLED_GRAPHS.sqrt2_irrational),
-  );
+  const [expandedClusterIds, setExpandedClusterIds] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [briefOpen, setBriefOpen] = useState(false);
@@ -121,21 +139,21 @@ export default function App() {
       return "";
     }
   });
-  const [understoodIds, setUnderstoodIds] = useState<Set<string>>(() =>
-    loadUnderstoodIds(browserStorage(), BUNDLED_GRAPHS.sqrt2_irrational),
-  );
+  const [understoodIds, setUnderstoodIds] = useState<Set<string>>(() => new Set());
   const canvasRef = useRef<GraphCanvasHandle | null>(null);
 
   useEffect(() => {
+    if (!resolvedGraph) return;
     setUnderstoodIds(loadUnderstoodIds(browserStorage(), resolvedGraph));
   }, [resolvedGraph]);
 
   const progress = useMemo(
-    () => computeProgressSummary(resolvedGraph, understoodIds),
+    () => (resolvedGraph ? computeProgressSummary(resolvedGraph, understoodIds) : EMPTY_PROGRESS),
     [resolvedGraph, understoodIds],
   );
 
   const projected = useMemo(() => {
+    if (!resolvedGraph) return null;
     if (layer === "files") {
       return projectFilesGraph(resolvedGraph);
     }
@@ -190,6 +208,30 @@ export default function App() {
     setPendingLargeExpansion(null);
   }, []);
 
+  // Lazily fetch the selected bundled fixture as a gzipped static asset so
+  // the initial JS bundle does not inline every demo graph.
+  useEffect(() => {
+    if (graphKey === "custom") return;
+    if (bundledGraphs[graphKey]) return;
+    let cancelled = false;
+    void loadBundledGraph(graphKey)
+      .then((graph) => {
+        if (cancelled) return;
+        setBundledGraphs((previous) =>
+          previous[graphKey] === graph ? previous : { ...previous, [graphKey]: graph },
+        );
+        resetForGraph(graph, graphKey);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        const detail = error instanceof Error ? error.message : String(error);
+        setErrorMessage(`Could not load bundled graph ${graphKey}: ${detail}`);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [bundledGraphs, bundledLoadNonce, graphKey, resetForGraph]);
+
   const applyBundleLoaded = useCallback(
     (name: string, loaded: BundleLoadResult, reader: BundleReader) => {
       bundleTokenRef.current += 1;
@@ -224,9 +266,16 @@ export default function App() {
       }
       if (!BUNDLED_GRAPH_KEYS.includes(key as BundledGraphKey)) return;
       clearActiveBundle();
-      resetForGraph(BUNDLED_GRAPHS[key as BundledGraphKey], key as BundledGraphKey);
+      const loaded = bundledGraphs[key as BundledGraphKey];
+      if (loaded) {
+        resetForGraph(loaded, key as BundledGraphKey);
+        return;
+      }
+      setGraphKey(key as BundledGraphKey);
+      setSelectedId(null);
+      setErrorMessage(null);
     },
-    [clearActiveBundle, customGraph, resetForGraph],
+    [bundledGraphs, clearActiveBundle, customGraph, resetForGraph],
   );
 
   const loadGraphText = useCallback(
@@ -407,14 +456,14 @@ export default function App() {
 
   // Lazy-fetch details when a node is selected in the inspector.
   useEffect(() => {
-    if (!activeBundle || !selectedId) return;
+    if (!activeBundle || !selectedId || !resolvedGraph) return;
     const node = resolvedGraph.nodes.find((candidate) => candidate.id === selectedId);
     if (node) loadBundleModule(node.module);
   }, [activeBundle, loadBundleModule, resolvedGraph, selectedId]);
 
   // Lazy-fetch details for rendered L3 step nodes when steps are expanded.
   useEffect(() => {
-    if (!activeBundle || !showSteps) return;
+    if (!activeBundle || !showSteps || !projected) return;
     const modules = new Set<string>();
     for (const node of projected.nodes) {
       if (node.kind === "declaration" && node.isStep) modules.add(node.node.module);
@@ -449,6 +498,7 @@ export default function App() {
 
   const handleToggleCluster = useCallback(
     (clusterId: string) => {
+      if (!resolvedGraph) return;
       setExpandedClusterIds((current) =>
         toggleClusterExpansion(resolvedGraph, current, clusterId),
       );
@@ -458,6 +508,7 @@ export default function App() {
   );
 
   const handleExpandAll = useCallback(() => {
+    if (!resolvedGraph) return;
     const next = expandAllClusterIds(resolvedGraph);
     if (layer !== "files") {
       const nextProjected = projectGraph({
@@ -489,12 +540,14 @@ export default function App() {
   ]);
 
   const handleCollapseToL1 = useCallback(() => {
+    if (!resolvedGraph) return;
     setExpandedClusterIds(collapseToL1ExpandedClusterIds(resolvedGraph));
     setSelectedId(null);
   }, [resolvedGraph]);
 
   const handleNavigate = useCallback(
     (id: string) => {
+      if (!resolvedGraph) return;
       const targetNode = resolvedGraph.nodes.find((node) => node.id === id);
       if (targetNode?.role === "step") setShowSteps(true);
       if (id.startsWith("file:") || id.startsWith("folder:")) {
@@ -549,6 +602,7 @@ export default function App() {
 
   const handleToggleUnderstood = useCallback(
     (id: string) => {
+      if (!resolvedGraph) return;
       setUnderstoodIds((current) => {
         const next = toggleUnderstoodId(current, id);
         saveUnderstoodIds(browserStorage(), resolvedGraph, next);
@@ -559,6 +613,7 @@ export default function App() {
   );
 
   const handleResetProgress = useCallback(() => {
+    if (!resolvedGraph) return;
     clearUnderstoodIds(browserStorage(), resolvedGraph);
     setUnderstoodIds(new Set());
   }, [resolvedGraph]);
@@ -577,6 +632,7 @@ export default function App() {
 
   const handleOpenFileInMap = useCallback(
     (fileKey: string, declarationId?: string | null) => {
+      if (!resolvedGraph) return;
       setFileFilter(fileKey);
       setLayer(lastMapLayer);
       setTraceSelection([]);
@@ -604,7 +660,7 @@ export default function App() {
   }, []);
 
   const selectedGraphNode = useMemo(() => {
-    if (!selectedId) return null;
+    if (!selectedId || !resolvedGraph) return null;
     if (
       selectedId.startsWith("file:") ||
       selectedId.startsWith("folder:") ||
@@ -625,6 +681,36 @@ export default function App() {
       error: activeBundle.detailErrors[moduleName] ?? null,
     };
   }, [activeBundle, selectedGraphNode]);
+
+  if (!resolvedGraph || !projected) {
+    return (
+      <div className="app">
+        {errorMessage ? (
+          <div className="error-banner" role="alert">
+            <span className="error-banner-icon" aria-hidden="true">
+              !
+            </span>
+            <span className="error-banner-text">{errorMessage}</span>
+            <button
+              type="button"
+              className="error-banner-close"
+              onClick={() => {
+                setErrorMessage(null);
+                setBundledLoadNonce((nonce) => nonce + 1);
+              }}
+            >
+              Retry
+            </button>
+          </div>
+        ) : (
+          <div className="loading-banner" role="status" aria-live="polite">
+            <span className="loading-banner-spinner" aria-hidden="true" />
+            <span>Loading graph…</span>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="app">
@@ -726,12 +812,20 @@ export default function App() {
           progressByClusterId={progress.byClusterId}
         />
         {briefOpen ? (
-          <BriefDrawer
-            key={graphRevisionKey}
-            graph={resolvedGraph}
-            selectedId={selectedId}
-            onClose={() => setBriefOpen(false)}
-          />
+          <Suspense
+            fallback={
+              <aside className="brief-drawer" aria-label="Proof Brief">
+                <div className="brief-subtitle">Loading Proof Brief…</div>
+              </aside>
+            }
+          >
+            <BriefDrawer
+              key={graphRevisionKey}
+              graph={resolvedGraph}
+              selectedId={selectedId}
+              onClose={() => setBriefOpen(false)}
+            />
+          </Suspense>
         ) : inspectorOpen ? (
           <Inspector
             graph={resolvedGraph}

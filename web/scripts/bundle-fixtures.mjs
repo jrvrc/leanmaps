@@ -5,7 +5,8 @@
  * Usage: pnpm --dir web bundle-fixtures [--no-build]
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -16,6 +17,7 @@ const extractorDir = path.join(repoRoot, "extractor");
 const fixturesDir = path.join(repoRoot, "fixtures");
 const examplesDir = path.join(repoRoot, "examples");
 const outDir = path.join(webDir, "src", "data");
+const publicDataDir = path.join(webDir, "public", "data");
 
 const FIXTURES = [
   {
@@ -73,6 +75,7 @@ if (!existsSync(extractorDir)) {
   throw new Error(`extractor directory not found: ${extractorDir}`);
 }
 mkdirSync(outDir, { recursive: true });
+mkdirSync(publicDataDir, { recursive: true });
 
 for (const fixture of FIXTURES) {
   const outPath = path.join(outDir, `${fixture.slug}.json`);
@@ -91,5 +94,9 @@ for (const fixture of FIXTURES) {
     ],
     { cwd: extractorDir },
   );
-  console.log(`bundled ${fixture.target} -> ${path.relative(repoRoot, outPath)}`);
+  const gzPath = path.join(publicDataDir, `${fixture.slug}.json.gz`);
+  writeFileSync(gzPath, gzipSync(readFileSync(outPath), { level: 9 }));
+  console.log(
+    `bundled ${fixture.target} -> ${path.relative(repoRoot, outPath)} (+ ${path.relative(repoRoot, gzPath)})`,
+  );
 }

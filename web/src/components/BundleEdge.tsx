@@ -1,3 +1,4 @@
+import { memo } from "react";
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -7,7 +8,7 @@ import {
 import { EDGE_COLORS } from "../theme";
 import type { LeanFlowEdge } from "./flowTypes";
 
-export function BundleEdge({
+function BundleEdgeImpl({
   id,
   sourceX,
   sourceY,
@@ -86,3 +87,5 @@ export function BundleEdge({
     </>
   );
 }
+
+export const BundleEdge = memo(BundleEdgeImpl);

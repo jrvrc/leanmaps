@@ -9,7 +9,7 @@ import {
   ReactFlow,
   useNodesInitialized,
   useReactFlow,
-  useViewport,
+  useViewportStore,
   type NodeMouseHandler,
 } from "@xyflow/react";
 import {
@@ -61,6 +61,18 @@ const NODE_TYPES = {
 const EDGE_TYPES = {
   bundle: BundleEdge,
 };
+
+/** Isolated viewport subscriber: only the tiny HUD re-renders while zooming. */
+function ZoomHud() {
+  const zoom = useViewportStore((state) => state.transform[2]);
+  const semanticZoom = semanticZoomFor(zoom);
+  return (
+    <div className="zoom-hud" title={semanticZoom.description}>
+      <span className="zoom-tier">{semanticZoom.label}</span>
+      <span className="zoom-value">{zoom.toFixed(2)}×</span>
+    </div>
+  );
+}
 
 export interface GraphCanvasHandle {
   fit: () => void;
@@ -157,7 +169,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   ref,
 ) {
   const flow = useReactFlow();
-  const { zoom } = useViewport();
+  const detail = useViewportStore((state) => semanticZoomFor(state.transform[2]).cardDetail);
   const nodesInitialized = useNodesInitialized();
   const [laidOut, setLaidOut] = useState<LaidOutState | null>(null);
   const [showSlowLayout, setShowSlowLayout] = useState(false);
@@ -166,9 +178,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   const lastFitResetKeyRef = useRef<string | null>(null);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const dragDepthRef = useRef(0);
-
-  const semanticZoom = semanticZoomFor(zoom);
-  const detail = semanticZoom.cardDetail;
 
   useEffect(() => {
     let cancelled = false;
@@ -464,6 +473,10 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     });
   }, [laidOut, traceHighlight]);
 
+  const handlePaneClick = useCallback(() => {
+    onSelect(null);
+  }, [onSelect]);
+
   const handleNodeClick: NodeMouseHandler<LeanFlowNode> = useCallback(
     (event, node) => {
       if (event.shiftKey) {
@@ -575,10 +588,11 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}
         onNodeClick={handleNodeClick}
-        onPaneClick={() => onSelect(null)}
+        onPaneClick={handlePaneClick}
         nodesDraggable={false}
         nodesConnectable={false}
         elementsSelectable
+        onlyRenderVisibleElements
         fitView={false}
         minZoom={0.08}
         maxZoom={2.4}
@@ -603,10 +617,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         />
         <GraphLegendPanel />
         <Panel position="top-left" className="canvas-hud-panel">
-          <div className="zoom-hud" title={semanticZoom.description}>
-            <span className="zoom-tier">{semanticZoom.label}</span>
-            <span className="zoom-value">{zoom.toFixed(2)}×</span>
-          </div>
+          <ZoomHud />
           {foldedPlumbing > 0 ? (
             <button
               type="button"

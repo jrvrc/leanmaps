@@ -1,5 +1,5 @@
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import type { MouseEvent } from "react";
+import { memo, type MouseEvent } from "react";
 import { statementPreview } from "../graph/semanticZoom";
 import { ROLE_CLASS, ROLE_LABELS } from "../theme";
 import type { LeanFlowNode } from "./flowTypes";
@@ -41,7 +41,7 @@ function WarningBadges({
   );
 }
 
-export function DeclarationNode({ data, selected }: NodeProps<LeanFlowNode>) {
+function DeclarationNodeImpl({ data, selected }: NodeProps<LeanFlowNode>) {
   if (data.kind !== "declaration") return null;
   const { projected, detail, dimmed, traceTone, isUnderstood } = data;
   const node = projected.node;
@@ -157,7 +157,7 @@ export function DeclarationNode({ data, selected }: NodeProps<LeanFlowNode>) {
   );
 }
 
-export function ClusterSummaryNode({ data, selected }: NodeProps<LeanFlowNode>) {
+function ClusterSummaryNodeImpl({ data, selected }: NodeProps<LeanFlowNode>) {
   if (data.kind !== "cluster-summary") return null;
   const { projected, onToggleCluster, detail, dimmed, traceTone, progress } = data;
   const isSelected = selected || data.selected;
@@ -230,7 +230,7 @@ export function ClusterSummaryNode({ data, selected }: NodeProps<LeanFlowNode>) 
   );
 }
 
-export function ClusterContainerNode({ data }: NodeProps<LeanFlowNode>) {
+function ClusterContainerNodeImpl({ data }: NodeProps<LeanFlowNode>) {
   if (data.kind !== "cluster-container") return null;
   const { projected, onToggleCluster, onSelect, detail, progress } = data;
   const isRoot = projected.depth === 0;
@@ -288,7 +288,7 @@ export function ClusterContainerNode({ data }: NodeProps<LeanFlowNode>) {
   );
 }
 
-export function FileNode({ data, selected }: NodeProps<LeanFlowNode>) {
+function FileNodeImpl({ data, selected }: NodeProps<LeanFlowNode>) {
   if (data.kind !== "file") return null;
   const { projected, detail, dimmed, traceTone } = data;
   const isSelected = selected || data.selected;
@@ -352,7 +352,7 @@ export function FileNode({ data, selected }: NodeProps<LeanFlowNode>) {
   );
 }
 
-export function FolderContainerNode({ data }: NodeProps<LeanFlowNode>) {
+function FolderContainerNodeImpl({ data }: NodeProps<LeanFlowNode>) {
   if (data.kind !== "folder-container") return null;
   const { projected, detail, onSelect } = data;
   return (
@@ -378,3 +378,13 @@ export function FolderContainerNode({ data }: NodeProps<LeanFlowNode>) {
     </div>
   );
 }
+
+export const DeclarationNode = memo(DeclarationNodeImpl);
+
+export const ClusterSummaryNode = memo(ClusterSummaryNodeImpl);
+
+export const ClusterContainerNode = memo(ClusterContainerNodeImpl);
+
+export const FileNode = memo(FileNodeImpl);
+
+export const FolderContainerNode = memo(FolderContainerNodeImpl);
