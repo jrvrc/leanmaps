@@ -1,4 +1,4 @@
-// TypeScript mirror of schema/graph.schema.json (extractor emits 1.3.0; older 1.1/1.2 declaration-only JSON is accepted).
+// TypeScript mirror of schema/graph.schema.json (extractor emits 2.0.0; older 1.1/1.2/1.3 JSON is accepted and normalized).
 
 export type NodeRole =
   | "theorem"
@@ -129,6 +129,15 @@ export interface GraphEdge {
   isTransitive: boolean;
 }
 
+export interface BoundaryCounts {
+  incoming: number;
+  outgoing: number;
+  incomingProof: number;
+  outgoingProof: number;
+  incomingType: number;
+  outgoingType: number;
+}
+
 export interface BoundaryEdge {
   id: string;
   from: string;
@@ -145,7 +154,9 @@ export interface Cluster {
   depth: number;
   memberIds: string[];
   childClusterIds: string[];
-  boundaryEdges: BoundaryEdge[];
+  boundaryCounts: BoundaryCounts;
+  /** Legacy v1.x field: populated only by old inputs before normalization. */
+  boundaryEdges?: BoundaryEdge[];
   containsSorry: boolean;
   containsNonStandardAxiom: boolean;
 }
@@ -163,7 +174,7 @@ export interface GraphMeta {
 }
 
 export interface Graph {
-  schemaVersion: "1.1.0" | "1.2.0" | "1.3.0";
+  schemaVersion: "1.1.0" | "1.2.0" | "1.3.0" | "2.0.0";
   generator: "leanmaps-extractor";
   target: string;
   nodes: GraphNode[];

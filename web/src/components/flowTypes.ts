@@ -4,7 +4,10 @@ import type {
   ProjectedContainer,
   ProjectedDeclarationNode,
   ProjectedEdge,
+  ProjectedFileNode,
+  ProjectedFolderContainer,
 } from "../graph/projection";
+import type { ProgressCount } from "../graph/progress";
 import type { CardDetail } from "../graph/semanticZoom";
 import type { TraceTone } from "../graph/trace";
 
@@ -15,6 +18,7 @@ export type DeclarationNodeData = {
   detail: CardDetail;
   dimmed: boolean;
   traceTone: TraceTone | null;
+  isUnderstood: boolean;
 };
 
 export type ClusterSummaryNodeData = {
@@ -25,6 +29,7 @@ export type ClusterSummaryNodeData = {
   dimmed: boolean;
   traceTone: TraceTone | null;
   onToggleCluster: (clusterId: string) => void;
+  progress: ProgressCount | null;
 };
 
 export type ClusterContainerNodeData = {
@@ -33,12 +38,31 @@ export type ClusterContainerNodeData = {
   detail: CardDetail;
   onToggleCluster: (clusterId: string) => void;
   onSelect: (id: string) => void;
+  progress: ProgressCount | null;
+};
+
+export type FileNodeData = {
+  kind: "file";
+  projected: ProjectedFileNode;
+  selected: boolean;
+  detail: CardDetail;
+  dimmed: boolean;
+  traceTone: TraceTone | null;
+};
+
+export type FolderContainerNodeData = {
+  kind: "folder-container";
+  projected: ProjectedFolderContainer;
+  detail: CardDetail;
+  onSelect: (id: string) => void;
 };
 
 export type LeanNodeData =
   | DeclarationNodeData
   | ClusterSummaryNodeData
-  | ClusterContainerNodeData;
+  | ClusterContainerNodeData
+  | FileNodeData
+  | FolderContainerNodeData;
 
 export type LeanFlowNode = Node<LeanNodeData>;
 

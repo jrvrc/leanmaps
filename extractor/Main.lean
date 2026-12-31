@@ -10,31 +10,33 @@ structure CliArgs where
   theoremName : String
   out?        : Option System.FilePath
   withSteps   : Bool
+  gzip        : Bool
 
-def version : String := "0.2.0"
+def version : String := "0.3.0"
 
 def usage : String :=
-  "usage: leanmaps <project-root> <TheoremName> [--out <file>] [--with-steps|--no-steps]\n       leanmaps --version"
+  "usage: leanmaps <project-root> <TheoremName> [--out <file>] [--gzip] [--with-steps|--no-steps]\n       leanmaps --version\n\nAn --out path ending in .gz emits deterministic gzip; --gzip forces it for other paths."
 
 private def parseArgs (args : List String) : Except String CliArgs :=
-  let rec loop (pos : List String) (out? : Option System.FilePath) (withSteps : Bool) :
-      List String → Except String CliArgs
+  let rec loop (pos : List String) (out? : Option System.FilePath) (withSteps : Bool)
+      (gzip : Bool) : List String → Except String CliArgs
     | [] =>
       match pos.reverse, out? with
       | [root, thm], none =>
-        .ok { projectRoot := root, theoremName := thm, out? := none, withSteps := withSteps }
+        .ok { projectRoot := root, theoremName := thm, out? := none, withSteps := withSteps, gzip := gzip }
       | [root, thm], some out =>
-        .ok { projectRoot := root, theoremName := thm, out? := some out, withSteps := withSteps }
+        .ok { projectRoot := root, theoremName := thm, out? := some out, withSteps := withSteps, gzip := gzip }
       | _, _ => .error usage
     | "--out" :: rest =>
       match rest with
-      | out :: rest' => loop pos (some out) withSteps rest'
+      | out :: rest' => loop pos (some out) withSteps gzip rest'
       | [] => .error "--out requires a file path"
-    | "--with-steps" :: rest => loop pos out? true rest
-    | "--no-steps" :: rest => loop pos out? false rest
+    | "--with-steps" :: rest => loop pos out? true gzip rest
+    | "--no-steps" :: rest => loop pos out? false gzip rest
+    | "--gzip" :: rest => loop pos out? withSteps true rest
     | "--help" :: _ | "-h" :: _ => .error usage
-    | arg :: rest => loop (arg :: pos) out? withSteps rest
-  loop [] none true args
+    | arg :: rest => loop (arg :: pos) out? withSteps gzip rest
+  loop [] none true false args
 
 private def stringToName (s : String) : Name :=
   s.splitOn "." |>.foldl (fun n part =>
@@ -150,9 +152,18 @@ unsafe def main (args : List String) : IO UInt32 := do
     else pure graph
     let graph := Analysis.analyze graph
     let json := (graphToJson graph).pretty ++ "\n"
-    match cli.out? with
-    | some out => IO.FS.writeFile out json
-    | none => IO.print json
+    let gzipByPath := match cli.out? with
+      | some out => out.toString.endsWith ".gz"
+      | none => false
+    if cli.gzip || gzipByPath then
+      let gz := Gzip.gzipText json
+      match cli.out? with
+      | some out => IO.FS.writeBinFile out gz
+      | none => (← IO.getStdout).write gz
+    else
+      match cli.out? with
+      | some out => IO.FS.writeFile out json
+      | none => IO.print json
     return 0
   catch e =>
     IO.eprintln s!"leanmaps: {e.toString}"

@@ -38,28 +38,25 @@ private partial def nearestClusterAncestor (di : Dominators.Info)
     else
       nearestClusterAncestor di rootSet parent
 
-private def sortBoundary (xs : Array BoundaryEdge) : Array BoundaryEdge :=
-  xs.qsort fun a b =>
-    if a.fromId != b.fromId then a.fromId < b.fromId
-    else if a.toId != b.toId then a.toId < b.toId
-    else if a.kind != b.kind then a.kind < b.kind
-    else a.id < b.id
-
-private def buildBoundary (g : Graph) (memberSet : BoolMap) : Array BoundaryEdge :=
-  let edges := g.edges.filterMap fun e =>
+/-- Count exact crossing edges for a member set in one pass without copying or
+storing any edge objects. The exact crossing-edge union is reconstructed on
+demand in the viewer / verifier from `memberIds` + the graph's `edges`. -/
+private def countBoundary (g : Graph) (memberSet : BoolMap) : BoundaryCounts :=
+  g.edges.foldl (init := BoundaryCounts.empty) fun acc e =>
     let fromInside := memberSet.contains e.fromId
     let toInside := memberSet.contains e.toId
-    if fromInside != toInside then
-      some {
-        id := e.id
-        fromId := e.fromId
-        toId := e.toId
-        kind := e.kind
-        direction := if fromInside then "outgoing" else "incoming"
-      }
+    if fromInside == toInside then
+      acc
+    else if fromInside then
+      if e.kind == "proof" then
+        { acc with outgoing := acc.outgoing + 1, outgoingProof := acc.outgoingProof + 1 }
+      else
+        { acc with outgoing := acc.outgoing + 1, outgoingType := acc.outgoingType + 1 }
     else
-      none
-  sortBoundary edges
+      if e.kind == "proof" then
+        { acc with incoming := acc.incoming + 1, incomingProof := acc.incomingProof + 1 }
+      else
+        { acc with incoming := acc.incoming + 1, incomingType := acc.incomingType + 1 }
 
 private def nodeMemberFlags (nodeMap : Std.TreeMap String Node)
     (members : Array String) : Bool × Bool :=
@@ -264,7 +261,7 @@ private partial def emitTrees (g : Graph) (nodeMap : Std.TreeMap String Node)
         depth := 0
         memberIds := members
         childClusterIds := childIds
-        boundaryEdges := #[]
+        boundaryCounts := BoundaryCounts.empty
         containsSorry := false
         containsNonStandardAxiom := false
       }
@@ -348,8 +345,9 @@ Build deterministic dominator-tree chapter clusters plus secondary sibling
 groups. A cluster is created for every proof-reachable node whose dominator
 subtree contains at least two nodes. Its members are exactly the nodes it
 dominates (plus owned L3 steps); singleton nodes remain L2 individual nodes.
-Coverage flags and exact crossing-edge boundaries are derived from final
-member sets, so every dominator and secondary cluster stays honest.
+Coverage flags and compact exact crossing-edge boundary counts are derived
+from final member sets, so every dominator and secondary cluster stays honest
+without duplicating boundary edge objects into the JSON.
 -/
 def build (g : Graph) (di : Dominators.Info) : Array Cluster :=
   let nodeMap := g.nodes.foldl (init := ({} : Std.TreeMap String Node)) fun m n =>
@@ -388,8 +386,6 @@ def build (g : Graph) (di : Dominators.Info) : Array Cluster :=
         | none => none
       else none
     let members := sortedMembers (baseMembers ++ ownedSteps)
-    let memberSet := members.foldl (init := ({} : BoolMap)) fun s id => s.insert id true
-    let boundary := buildBoundary g memberSet
     let (containsSorry, containsNonStandardAxiom) := nodeMemberFlags nodeMap members
     let label := match nodeMap.get? rootId with
       | some n =>
@@ -405,7 +401,7 @@ def build (g : Graph) (di : Dominators.Info) : Array Cluster :=
       depth := 0
       memberIds := members
       childClusterIds := children.get? rootId |>.getD #[]
-      boundaryEdges := boundary
+      boundaryCounts := BoundaryCounts.empty
       containsSorry := containsSorry
       containsNonStandardAxiom := containsNonStandardAxiom
     }
@@ -426,12 +422,12 @@ def build (g : Graph) (di : Dominators.Info) : Array Cluster :=
   let fuel := finalMap.toArray.size + 1
   let finalized := finalMap.toArray.map fun (id, c) =>
     let memberSet := c.memberIds.foldl (init := ({} : BoolMap)) fun s mid => s.insert mid true
-    let boundary := buildBoundary g memberSet
+    let boundaryCounts := countBoundary g memberSet
     let (containsSorry, containsNonStandardAxiom) := nodeMemberFlags nodeMap c.memberIds
     { c with
       depth := clusterDepths finalMap fuel id
       childClusterIds := sortedMembers c.childClusterIds
-      boundaryEdges := boundary
+      boundaryCounts := boundaryCounts
       containsSorry := containsSorry
       containsNonStandardAxiom := containsNonStandardAxiom }
   finalized.qsort fun a b => a.id < b.id

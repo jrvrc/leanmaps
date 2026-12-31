@@ -3,8 +3,11 @@ import {
   findContainerById,
   findNodeById,
   type ProjectedEdge,
+  type ProjectedFileNode,
+  type ProjectedFolderContainer,
   type ProjectedGraph,
 } from "../graph/projection";
+import { isTrackableNode } from "../graph/progress";
 import { summarizeNode } from "../graph/roleSummary";
 import { toSignatureView } from "../graph/signatureFormat";
 import { ROLE_CLASS, ROLE_LABELS } from "../theme";
@@ -20,17 +23,24 @@ interface InspectorProps {
   onTraceFrom?: (id: string) => void;
   workspaceRoot: string;
   onWorkspaceRootChange: (value: string) => void;
+  understoodIds: ReadonlySet<string>;
+  onToggleUnderstood: (id: string) => void;
+  onOpenFileInMap: (fileKey: string, declarationId?: string | null) => void;
 }
 
 function labelFor(projected: ProjectedGraph, id: string): string {
   const node = findNodeById(projected, id);
   if (node) {
-    return node.kind === "declaration"
-      ? node.node.name
-      : `chapter ${node.label} (${node.memberCount})`;
+    if (node.kind === "declaration") return node.node.name;
+    if (node.kind === "file") return `file ${node.label}`;
+    return `chapter ${node.label} (${node.memberCount})`;
   }
   const container = findContainerById(projected, id);
-  if (container) return `chapter ${container.label}`;
+  if (container) {
+    return container.kind === "folder-container"
+      ? `folder ${container.path}`
+      : `chapter ${container.label}`;
+  }
   return id;
 }
 
@@ -325,6 +335,8 @@ function DeclarationInspector({
   onNavigate,
   onTraceFrom,
   workspaceRoot,
+  isUnderstood,
+  onToggleUnderstood,
 }: {
   graph: Graph;
   node: GraphNode;
@@ -333,6 +345,8 @@ function DeclarationInspector({
   onNavigate: (id: string) => void;
   onTraceFrom?: (id: string) => void;
   workspaceRoot: string;
+  isUnderstood: boolean;
+  onToggleUnderstood: (id: string) => void;
 }) {
   const outgoing = projected.edges.filter((edge) => edge.from === selectedId);
   const incoming = projected.edges.filter((edge) => edge.to === selectedId);
@@ -366,15 +380,28 @@ function DeclarationInspector({
         <div className="inspector-name">{node.name}</div>
         <div className="inspector-subname">{node.module}</div>
         <div className="role-summary">{roleSummary}</div>
-        {onTraceFrom ? (
+        {onTraceFrom || isTrackableNode(node) ? (
           <div className="inspector-header-actions">
-            <button
-              type="button"
-              className="inspector-action"
-              onClick={() => onTraceFrom(selectedId)}
-            >
-              Trace cones &amp; directions
-            </button>
+            {isTrackableNode(node) ? (
+              <button
+                type="button"
+                className={`inspector-action understood-action ${isUnderstood ? "is-active" : ""}`}
+                aria-pressed={isUnderstood}
+                title="Track reading progress locally (never written into graph JSON)"
+                onClick={() => onToggleUnderstood(selectedId)}
+              >
+                {isUnderstood ? "✓ Understood" : "Mark understood"}
+              </button>
+            ) : null}
+            {onTraceFrom ? (
+              <button
+                type="button"
+                className="inspector-action"
+                onClick={() => onTraceFrom(selectedId)}
+              >
+                Trace cones &amp; directions
+              </button>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -738,6 +765,153 @@ function ClusterInspector({
   );
 }
 
+function FileInspector({
+  node,
+  onOpenFileInMap,
+  onNavigate,
+  graph,
+}: {
+  node: ProjectedFileNode;
+  onOpenFileInMap: (fileKey: string, declarationId?: string | null) => void;
+  onNavigate: (id: string) => void;
+  graph: Graph;
+}) {
+  const declarations = node.declarations
+    .map((id) => graph.nodes.find((candidate) => candidate.id === id))
+    .filter((candidate): candidate is GraphNode => Boolean(candidate));
+  return (
+    <>
+      <div className="inspector-header">
+        <div className="inspector-chips">
+          <span className="role-chip role-file">file</span>
+          {node.isTargetFile ? <span className="chip chip-target">TARGET FILE</span> : null}
+          {node.containsSorry ? <span className="badge badge-sorry">contains sorry</span> : null}
+          {node.containsNonStandardAxiom ? (
+            <span className="badge badge-axiom">non-standard axiom</span>
+          ) : null}
+        </div>
+        <div className="inspector-name">{node.label}</div>
+        <div className="inspector-subname">{node.file || node.fileKey}</div>
+        <div className="role-summary">
+          {node.declarationCount} project-local declaration
+          {node.declarationCount === 1 ? "" : "s"}
+          {node.modules.length > 0 ? ` · module ${node.modules.join(", ")}` : ""}
+        </div>
+        <div className="inspector-header-actions">
+          <button
+            type="button"
+            className="inspector-action"
+            onClick={() => onOpenFileInMap(node.fileKey, null)}
+          >
+            Open declaration map for this file
+          </button>
+        </div>
+      </div>
+
+      <section className="inspector-section">
+        <h3 className="inspector-heading">File &amp; imports</h3>
+        <dl className="meta-grid">
+          <dt>file</dt>
+          <dd className="mono">{node.file || "—"}</dd>
+          <dt>folder</dt>
+          <dd className="mono">{node.folder || "/ (root)"}</dd>
+          <dt>module</dt>
+          <dd>{node.modules.length > 0 ? node.modules.join(", ") : "—"}</dd>
+          <dt>declarations</dt>
+          <dd>{node.declarationCount}</dd>
+        </dl>
+      </section>
+
+      <section className="inspector-section">
+        <h3 className="inspector-heading">
+          Declarations <span className="heading-count">{declarations.length}</span>
+        </h3>
+        <div className="section-hint">
+          Click a declaration to jump to the declaration map filtered to this file.
+        </div>
+        <div className="neighbor-chip-row">
+          {declarations.map((declaration) => (
+            <button
+              key={declaration.id}
+              type="button"
+              className="neighbor-chip file-declaration-chip"
+              title={`Open ${declaration.name} in the declaration map for ${node.file}`}
+              onClick={() => onOpenFileInMap(node.fileKey, declaration.id)}
+            >
+              <span className={`role-dot ${ROLE_CLASS[declaration.role]}`} />
+              <span className="neighbor-chip-label">{declaration.name}</span>
+              {declaration.hasSorry ? <span className="edge-count-tag">sorry</span> : null}
+            </button>
+          ))}
+        </div>
+        <div className="inspector-header-actions">
+          <button
+            type="button"
+            className="inspector-action"
+            onClick={() => {
+              if (declarations.length > 0) onNavigate(declarations[0]!.id);
+            }}
+          >
+            Select first declaration node
+          </button>
+        </div>
+      </section>
+    </>
+  );
+}
+
+function FolderInspector({
+  container,
+  projected,
+  onNavigate,
+}: {
+  container: ProjectedFolderContainer;
+  projected: ProjectedGraph;
+  onNavigate: (id: string) => void;
+}) {
+  const files = projected.nodes
+    .filter(
+      (node): node is ProjectedFileNode =>
+        node.kind === "file" &&
+        (node.folder === container.path || node.folder.startsWith(`${container.path}/`)),
+    )
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return (
+    <>
+      <div className="inspector-header">
+        <div className="inspector-chips">
+          <span className="role-chip role-folder">folder</span>
+        </div>
+        <div className="inspector-name">{container.path || "/"}</div>
+        <div className="inspector-subname">Files &amp; imports folder group</div>
+        <div className="role-summary">
+          {container.fileCount} file{container.fileCount === 1 ? "" : "s"} ·{" "}
+          {container.childFolderCount} nested folder{container.childFolderCount === 1 ? "" : "s"}
+        </div>
+      </div>
+      <section className="inspector-section">
+        <h3 className="inspector-heading">
+          Files <span className="heading-count">{files.length}</span>
+        </h3>
+        <div className="neighbor-chip-row">
+          {files.map((file) => (
+            <button
+              key={file.id}
+              type="button"
+              className="neighbor-chip file-declaration-chip"
+              onClick={() => onNavigate(file.id)}
+            >
+              <span className="edge-kind-dot kind-proof" />
+              <span className="neighbor-chip-label">{file.label}</span>
+              <span className="edge-count-tag">{file.declarationCount}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
 export function Inspector({
   graph,
   projected,
@@ -747,13 +921,25 @@ export function Inspector({
   onTraceFrom,
   workspaceRoot,
   onWorkspaceRootChange,
+  understoodIds,
+  onToggleUnderstood,
+  onOpenFileInMap,
 }: InspectorProps) {
   const selectedNode = selectedId ? findNodeById(projected, selectedId) : undefined;
   const selectedContainer =
     selectedId && !selectedNode ? findContainerById(projected, selectedId) : undefined;
 
   let content;
-  if (selectedNode?.kind === "declaration" && selectedNode.isStep) {
+  if (selectedNode?.kind === "file") {
+    content = (
+      <FileInspector
+        node={selectedNode}
+        onOpenFileInMap={onOpenFileInMap}
+        onNavigate={onNavigate}
+        graph={graph}
+      />
+    );
+  } else if (selectedNode?.kind === "declaration" && selectedNode.isStep) {
     content = (
       <StepInspector
         graph={graph}
@@ -772,6 +958,8 @@ export function Inspector({
         onNavigate={onNavigate}
         onTraceFrom={onTraceFrom}
         workspaceRoot={workspaceRoot}
+        isUnderstood={understoodIds.has(selectedNode.id)}
+        onToggleUnderstood={onToggleUnderstood}
       />
     );
   } else if (selectedNode?.kind === "cluster-summary") {
@@ -783,6 +971,14 @@ export function Inspector({
         clusterId={selectedNode.id}
         onNavigate={onNavigate}
         onTraceFrom={onTraceFrom}
+      />
+    );
+  } else if (selectedContainer?.kind === "folder-container") {
+    content = (
+      <FolderInspector
+        container={selectedContainer}
+        projected={projected}
+        onNavigate={onNavigate}
       />
     );
   } else if (selectedContainer) {

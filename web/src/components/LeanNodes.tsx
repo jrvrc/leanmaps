@@ -36,7 +36,7 @@ function WarningBadges({
 
 export function DeclarationNode({ data, selected }: NodeProps<LeanFlowNode>) {
   if (data.kind !== "declaration") return null;
-  const { projected, detail, dimmed, traceTone } = data;
+  const { projected, detail, dimmed, traceTone, isUnderstood } = data;
   const node = projected.node;
   const isSelected = selected || data.selected;
   const roleClass = ROLE_CLASS[node.role];
@@ -93,6 +93,7 @@ export function DeclarationNode({ data, selected }: NodeProps<LeanFlowNode>) {
         node.isLandmark ? "is-landmark" : "",
         projected.containsSorry ? "has-sorry" : "",
         projected.containsNonStandardAxiom ? "has-axiom" : "",
+        isUnderstood ? "is-understood" : "",
         isSelected ? "is-selected" : "",
         dimmed ? "is-dimmed" : "",
         traceTone ? `trace-${traceTone}` : "",
@@ -115,6 +116,11 @@ export function DeclarationNode({ data, selected }: NodeProps<LeanFlowNode>) {
         <span className="prominence-chip" title="Deterministic prominence score (0..1000)">
           P {node.prominence}
         </span>
+        {isUnderstood ? (
+          <span className="understood-badge" title="Marked as understood">
+            ✓
+          </span>
+        ) : null}
         <WarningBadges
           sorry={projected.containsSorry}
           nonStandard={projected.containsNonStandardAxiom}
@@ -145,7 +151,7 @@ export function DeclarationNode({ data, selected }: NodeProps<LeanFlowNode>) {
 
 export function ClusterSummaryNode({ data, selected }: NodeProps<LeanFlowNode>) {
   if (data.kind !== "cluster-summary") return null;
-  const { projected, onToggleCluster, detail, dimmed, traceTone } = data;
+  const { projected, onToggleCluster, detail, dimmed, traceTone, progress } = data;
   const isSelected = selected || data.selected;
 
   return (
@@ -191,6 +197,14 @@ export function ClusterSummaryNode({ data, selected }: NodeProps<LeanFlowNode>) 
       <div className="node-short-hint">double-click or expand to inspect</div>
 
       <div className="cluster-node-footer">
+        {progress && progress.total > 0 ? (
+          <span
+            className="progress-chip"
+            title={`${progress.done} of ${progress.total} declarations in this chapter marked understood`}
+          >
+            {progress.done}/{progress.total} understood
+          </span>
+        ) : null}
         <button
           type="button"
           className="cluster-toggle"
@@ -209,7 +223,7 @@ export function ClusterSummaryNode({ data, selected }: NodeProps<LeanFlowNode>) 
 
 export function ClusterContainerNode({ data }: NodeProps<LeanFlowNode>) {
   if (data.kind !== "cluster-container") return null;
-  const { projected, onToggleCluster, onSelect, detail } = data;
+  const { projected, onToggleCluster, onSelect, detail, progress } = data;
   const isRoot = projected.depth === 0;
 
   return (
@@ -234,6 +248,14 @@ export function ClusterContainerNode({ data }: NodeProps<LeanFlowNode>) {
         <span className="role-chip role-cluster">chapter</span>
         <span className="container-label">{projected.label}</span>
         <span className="container-meta member-chip">{projected.memberCount} decls</span>
+        {progress && progress.total > 0 ? (
+          <span
+            className="container-meta progress-chip"
+            title={`${progress.done} of ${progress.total} declarations in this chapter marked understood`}
+          >
+            {progress.done}/{progress.total} understood
+          </span>
+        ) : null}
         <span className="container-meta prominence-chip">P {projected.prominence}</span>
         <WarningBadges
           sorry={projected.containsSorry}
@@ -251,6 +273,96 @@ export function ClusterContainerNode({ data }: NodeProps<LeanFlowNode>) {
         >
           Collapse ▴
         </button>
+      </div>
+    </div>
+  );
+}
+
+export function FileNode({ data, selected }: NodeProps<LeanFlowNode>) {
+  if (data.kind !== "file") return null;
+  const { projected, detail, dimmed, traceTone } = data;
+  const isSelected = selected || data.selected;
+  const title = `${projected.file}\n${projected.declarationCount} project-local declarations${
+    projected.modules.length > 0 ? `\nmodule: ${projected.modules.join(", ")}` : ""
+  }`;
+  return (
+    <div
+      className={[
+        "lean-node",
+        "file-node",
+        `zoom-${detail}`,
+        projected.isTargetFile ? "is-target" : "",
+        projected.containsSorry ? "has-sorry" : "",
+        projected.containsNonStandardAxiom ? "has-axiom" : "",
+        isSelected ? "is-selected" : "",
+        dimmed ? "is-dimmed" : "",
+        traceTone ? `trace-${traceTone}` : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      title={title}
+    >
+      <Handle id="in" type="target" position={Position.Left} className="node-handle" />
+      <Handle id="out" type="source" position={Position.Right} className="node-handle" />
+
+      <div className="lean-node-topline">
+        <span className="role-chip role-file">file</span>
+        {projected.isTargetFile ? <span className="chip chip-target">TARGET FILE</span> : null}
+        <span className="prominence-chip" title="Maximum declaration prominence in this file (0..1000)">
+          P {projected.prominence}
+        </span>
+        <WarningBadges
+          sorry={projected.containsSorry}
+          nonStandard={projected.containsNonStandardAxiom}
+          compact
+        />
+      </div>
+
+      <div className="lean-node-name" title={projected.label}>
+        {projected.label}
+      </div>
+
+      <div className="node-short-hint" title={projected.file}>
+        {projected.file || projected.module || projected.fileKey}
+      </div>
+
+      <div className="node-statement-preview">
+        {projected.folder ? `folder ${projected.folder} · ` : "root folder · "}
+        {projected.declarationCount} declaration{projected.declarationCount === 1 ? "" : "s"}
+      </div>
+
+      <div className="lean-node-footer">
+        <span className="node-module" title={projected.modules.join(", ")}>
+          {projected.folder ? `${projected.folder}/` : ""}
+          {projected.label}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export function FolderContainerNode({ data }: NodeProps<LeanFlowNode>) {
+  if (data.kind !== "folder-container") return null;
+  const { projected, detail, onSelect } = data;
+  return (
+    <div className={`cluster-container-node folder-container-node zoom-${detail}`}>
+      <div
+        className="cluster-container-header"
+        title={`Folder group: ${projected.path}\nDouble-click/click to inspect files`}
+        onClick={(event) => {
+          event.stopPropagation();
+          onSelect(projected.id);
+        }}
+      >
+        <span className="container-expander" aria-hidden="true">
+          ▾
+        </span>
+        <span className="role-chip role-folder">folder</span>
+        <span className="container-label">{projected.label}</span>
+        <span className="container-meta member-chip">
+          {projected.fileCount} file{projected.fileCount === 1 ? "" : "s"}
+        </span>
+        <span className="container-meta member-chip">{projected.path}</span>
       </div>
     </div>
   );

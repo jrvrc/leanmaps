@@ -1,16 +1,55 @@
 import type { Cluster, Graph, GraphEdge, GraphNode } from "../types";
 
-export type LayerMode = "proof" | "statement" | "both";
+export type MapLayerMode = "proof" | "statement" | "both";
+export type LayerMode = MapLayerMode | "files";
 
 export interface ProjectionOptions {
   graph: Graph;
-  layer: LayerMode;
+  layer: MapLayerMode;
   showPlumbing: boolean;
   showTransitive: boolean;
   showExternal: boolean;
   /** Show L3 internal proof-step nodes inside their owning declaration's cluster. */
   showSteps?: boolean;
+  /** Optional source-file filter (normalized file path or module key). */
+  fileFilter?: string | null;
   expandedClusterIds: Iterable<string> | ReadonlySet<string>;
+}
+
+export function nodeFileKey(node: GraphNode): string {
+  const sourceFile = node.source?.file;
+  if (sourceFile && sourceFile.trim().length > 0) return sourceFile.replace(/\\/g, "/");
+  return node.module || node.id;
+}
+
+/**
+ * Canonical file key per node. Project-local declarations without an explicit
+ * source span (for example compiler-generated auxiliary lemmas) inherit the
+ * source file of another declaration in the same module instead of forming a
+ * spurious separate file node.
+ */
+export function buildNodeFileKeyMap(graph: Graph): Map<string, string> {
+  const moduleFile = new Map<string, string>();
+  for (const node of graph.nodes) {
+    if (!node.isProjectLocal || node.role === "step") continue;
+    const file = node.source?.file;
+    if (!file || file.trim().length === 0 || !node.module) continue;
+    const normalized = file.replace(/\\/g, "/");
+    const existing = moduleFile.get(node.module);
+    if (!existing || normalized < existing) moduleFile.set(node.module, normalized);
+  }
+  const result = new Map<string, string>();
+  for (const node of graph.nodes) {
+    const base = nodeFileKey(node);
+    const mapped =
+      node.source?.file && node.source.file.trim().length > 0
+        ? base
+        : node.module
+          ? moduleFile.get(node.module)
+          : undefined;
+    result.set(node.id, mapped ?? base);
+  }
+  return result;
 }
 
 export interface ProjectedDeclarationNode {
@@ -38,7 +77,28 @@ export interface ProjectedClusterSummaryNode {
   containsNonStandardAxiom: boolean;
 }
 
-export type ProjectedNode = ProjectedDeclarationNode | ProjectedClusterSummaryNode;
+export interface ProjectedFileNode {
+  id: string;
+  kind: "file";
+  parentContainerId: string | null;
+  fileKey: string;
+  label: string;
+  file: string;
+  module: string;
+  modules: string[];
+  folder: string;
+  declarations: string[];
+  declarationCount: number;
+  containsSorry: boolean;
+  containsNonStandardAxiom: boolean;
+  isTargetFile: boolean;
+  prominence: number;
+}
+
+export type ProjectedNode =
+  | ProjectedDeclarationNode
+  | ProjectedClusterSummaryNode
+  | ProjectedFileNode;
 
 export interface ProjectedContainer {
   id: string;
@@ -55,6 +115,19 @@ export interface ProjectedContainer {
   containsNonStandardAxiom: boolean;
 }
 
+export interface ProjectedFolderContainer {
+  id: string;
+  kind: "folder-container";
+  parentContainerId: string | null;
+  path: string;
+  label: string;
+  depth: number;
+  fileCount: number;
+  childFolderCount: number;
+}
+
+export type AnyProjectedContainer = ProjectedContainer | ProjectedFolderContainer;
+
 export interface ProjectedEdge {
   id: string;
   from: string;
@@ -68,6 +141,7 @@ export interface ProjectedEdge {
   hasTransitive: boolean;
   sourceIsCluster: boolean;
   targetIsCluster: boolean;
+  isFileEdge?: boolean;
 }
 
 export interface ProjectionStats {
@@ -85,6 +159,8 @@ export interface ProjectionStats {
   projectedEdgeCount: number;
   bundledEdgeCount: number;
   representedOriginalEdgeCount: number;
+  fileCount?: number;
+  folderCount?: number;
 }
 
 export interface ProjectionWarnings {
@@ -99,7 +175,7 @@ export interface ProjectedGraph {
   showExternal: boolean;
   showSteps: boolean;
   expandedClusterIds: string[];
-  containers: ProjectedContainer[];
+  containers: AnyProjectedContainer[];
   nodes: ProjectedNode[];
   edges: ProjectedEdge[];
   /** Original node id -> rendered declaration/summary id, or null when filtered out. */
@@ -249,6 +325,8 @@ export function projectGraph(options: ProjectionOptions): ProjectedGraph {
     showExternal,
   } = options;
   const showSteps = options.showSteps === true;
+  const fileFilter = options.fileFilter?.trim() ? options.fileFilter.trim() : null;
+  const fileKeyByNode = fileFilter === null ? null : buildNodeFileKeyMap(graph);
   const expandedSet = normalizeExpanded(options.expandedClusterIds);
 
   const nodeMap = new Map<string, GraphNode>();
@@ -295,7 +373,9 @@ export function projectGraph(options: ProjectionOptions): ProjectedGraph {
   for (const node of graph.nodes) {
     if (node.isPlumbing || node.role === "plumbing") totalPlumbingCount += 1;
     if (node.role === "step") totalStepCount += 1;
-    const visible = isNodeVisible(graph, node, { showPlumbing, showExternal, showSteps });
+    const visible =
+      isNodeVisible(graph, node, { showPlumbing, showExternal, showSteps }) &&
+      (fileFilter === null || fileKeyByNode?.get(node.id) === fileFilter);
     if (visible) {
       visibleNodeIds.add(node.id);
     } else if (node.role === "step") {
@@ -517,6 +597,6 @@ export function findNodeById(
 export function findContainerById(
   projected: ProjectedGraph,
   renderedId: string,
-): ProjectedContainer | undefined {
+): AnyProjectedContainer | undefined {
   return projected.containers.find((container) => container.id === renderedId);
 }

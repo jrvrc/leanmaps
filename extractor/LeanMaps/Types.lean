@@ -110,13 +110,27 @@ structure Edge where
   isTransitive : Bool
   deriving Repr, Inhabited, BEq
 
-structure BoundaryEdge where
-  id        : String
-  fromId    : String
-  toId      : String
-  kind      : String
-  direction : String
+/-- Compact deterministic summary of the exact crossing-edge boundary of a
+cluster. Full boundary edge objects are never duplicated into clusters; the
+viewer and verifier compute the exact union on demand from `memberIds` + the
+top-level `edges` list. -/
+structure BoundaryCounts where
+  incoming      : Nat
+  outgoing      : Nat
+  incomingProof : Nat
+  outgoingProof : Nat
+  incomingType  : Nat
+  outgoingType  : Nat
   deriving Repr, Inhabited, BEq
+
+def BoundaryCounts.empty : BoundaryCounts := {
+  incoming := 0
+  outgoing := 0
+  incomingProof := 0
+  outgoingProof := 0
+  incomingType := 0
+  outgoingType := 0
+}
 
 /-- A dominator-tree chapter cluster with an explicit, honest boundary contract. -/
 structure Cluster where
@@ -127,7 +141,7 @@ structure Cluster where
   depth                  : Nat
   memberIds              : Array String
   childClusterIds        : Array String
-  boundaryEdges          : Array BoundaryEdge
+  boundaryCounts         : BoundaryCounts
   containsSorry          : Bool
   containsNonStandardAxiom : Bool
   deriving Repr, Inhabited
@@ -155,7 +169,7 @@ structure Graph where
   metaInfo      : GraphMeta
   deriving Repr, Inhabited
 
-def graphSchemaVersion : String := "1.3.0"
+def graphSchemaVersion : String := "2.0.0"
 
 def graphGenerator : String := "leanmaps-extractor"
 

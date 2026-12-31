@@ -1,4 +1,5 @@
-import type { Graph } from "../types";
+import type { BoundaryCounts, BoundaryEdge, Graph } from "../types";
+import { countsFromBoundaryEdges } from "./boundary";
 
 export interface GraphValidationSuccess {
   ok: true;
@@ -51,7 +52,7 @@ const STEP_KINDS = new Set([
   "branch",
   "tactic",
 ]);
-const SUPPORTED_SCHEMA_VERSIONS = new Set(["1.1.0", "1.2.0", "1.3.0"]);
+const SUPPORTED_SCHEMA_VERSIONS = new Set(["1.1.0", "1.2.0", "1.3.0", "2.0.0"]);
 const BOUNDARY_DIRECTIONS = new Set(["outgoing", "incoming"]);
 
 function isObject(value: unknown): value is JsonObject {
@@ -473,12 +474,37 @@ function validateBoundaryEdge(value: unknown, path: string, errors: string[]): v
   }
 }
 
-function validateCluster(value: unknown, path: string, errors: string[]): void {
+function validateBoundaryCounts(value: unknown, path: string, errors: string[]): void {
   if (!isObject(value)) {
     addError(errors, path, "must be an object");
     return;
   }
   const keys = [
+    "incoming",
+    "outgoing",
+    "incomingProof",
+    "outgoingProof",
+    "incomingType",
+    "outgoingType",
+  ] as const;
+  checkKeys(value, keys, keys, path, errors);
+  for (const key of keys) {
+    checkInteger(value[key], `${path}/${key}`, errors, { min: 0 });
+  }
+}
+
+function validateCluster(
+  value: unknown,
+  path: string,
+  errors: string[],
+  schemaVersion: string,
+): void {
+  if (!isObject(value)) {
+    addError(errors, path, "must be an object");
+    return;
+  }
+  const legacy = schemaVersion !== "2.0.0";
+  const baseKeys = [
     "id",
     "label",
     "rootId",
@@ -486,10 +512,10 @@ function validateCluster(value: unknown, path: string, errors: string[]): void {
     "depth",
     "memberIds",
     "childClusterIds",
-    "boundaryEdges",
-    "containsSorry",
-    "containsNonStandardAxiom",
   ] as const;
+  const tailKeys = ["containsSorry", "containsNonStandardAxiom"] as const;
+  const boundaryKey = legacy ? "boundaryEdges" : "boundaryCounts";
+  const keys = [...baseKeys, boundaryKey, ...tailKeys] as const;
   checkKeys(value, keys, keys, path, errors);
   checkString(value.id, `${path}/id`, errors, { minLength: 1 });
   checkString(value.label, `${path}/label`, errors, { minLength: 1 });
@@ -503,12 +529,16 @@ function validateCluster(value: unknown, path: string, errors: string[]): void {
     minLength: 1,
     unique: true,
   });
-  if (!Array.isArray(value.boundaryEdges)) {
-    addError(errors, `${path}/boundaryEdges`, "must be an array");
+  if (legacy) {
+    if (!Array.isArray(value.boundaryEdges)) {
+      addError(errors, `${path}/boundaryEdges`, "must be an array");
+    } else {
+      value.boundaryEdges.forEach((edge, index) =>
+        validateBoundaryEdge(edge, `${path}/boundaryEdges/${index}`, errors),
+      );
+    }
   } else {
-    value.boundaryEdges.forEach((edge, index) =>
-      validateBoundaryEdge(edge, `${path}/boundaryEdges/${index}`, errors),
-    );
+    validateBoundaryCounts(value.boundaryCounts, `${path}/boundaryCounts`, errors);
   }
   checkBoolean(value.containsSorry, `${path}/containsSorry`, errors);
   checkBoolean(value.containsNonStandardAxiom, `${path}/containsNonStandardAxiom`, errors);
@@ -570,9 +600,10 @@ export function validateGraphJson(input: unknown): GraphValidationResult {
     addError(
       errors,
       "/schemaVersion",
-      'must equal "1.1.0", "1.2.0", or "1.3.0"',
+      'must equal "1.1.0", "1.2.0", "1.3.0", or "2.0.0"',
     );
   }
+  const schemaVersion = typeof input.schemaVersion === "string" ? input.schemaVersion : "";
   if (input.generator !== "leanmaps-extractor") {
     addError(errors, "/generator", "must equal \"leanmaps-extractor\"");
   }
@@ -622,7 +653,7 @@ export function validateGraphJson(input: unknown): GraphValidationResult {
   } else {
     input.clusters.forEach((cluster, index) => {
       const path = `/clusters/${index}`;
-      validateCluster(cluster, path, errors);
+      validateCluster(cluster, path, errors, schemaVersion);
       if (isObject(cluster) && typeof cluster.id === "string") {
         if (clusterIds.has(cluster.id)) addError(errors, `${path}/id`, "duplicate cluster id");
         clusterIds.add(cluster.id);
@@ -685,7 +716,22 @@ export function validateGraphJson(input: unknown): GraphValidationResult {
   validateMeta(input.meta, "/meta", errors);
 
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, graph: input as unknown as Graph };
+  const graph = input as unknown as Graph;
+  if (schemaVersion === "2.0.0") {
+    return { ok: true, graph };
+  }
+  // Backward compatibility: legacy v1.x clusters carry full boundaryEdges lists.
+  // Normalize them to compact boundaryCounts and drop the duplicated edge copies.
+  const normalizedClusters = graph.clusters.map((cluster) => {
+    const legacyEdges = Array.isArray(cluster.boundaryEdges)
+      ? (cluster.boundaryEdges as BoundaryEdge[])
+      : [];
+    const boundaryCounts: BoundaryCounts = countsFromBoundaryEdges(legacyEdges);
+    const { boundaryEdges: _legacyBoundaryEdges, ...rest } = cluster;
+    void _legacyBoundaryEdges;
+    return { ...rest, boundaryCounts };
+  });
+  return { ok: true, graph: { ...graph, clusters: normalizedClusters } };
 }
 
 /** Parse JSON text and validate it against the graph shape. */

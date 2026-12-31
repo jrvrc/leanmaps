@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BUNDLED_GRAPHS } from "../data";
+import { computeBoundaryEdges } from "./boundary";
 import { parseGraphJson, validateGraphJson } from "./validateGraph";
 
 function cloneMain(): Record<string, unknown> {
@@ -105,7 +106,8 @@ describe("local JSON graph validation", () => {
     expect(goalResult.ok).toBe(false);
   });
 
-  it("accepts older declaration-only v1.1/v1.2 graphs without step fields", () => {
+  it("accepts older declaration-only v1.1/v1.2 graphs and normalizes legacy v1.3 boundaryEdges", () => {
+    const main = BUNDLED_GRAPHS.main_theorem;
     const current = cloneMain();
     const nodes = (current.nodes as Array<Record<string, unknown>>).filter(
       (node) => node.role !== "step",
@@ -122,16 +124,22 @@ describe("local JSON graph validation", () => {
     }
     const clusters = (current.clusters as Array<Record<string, unknown>>).map((cluster) => {
       const memberIds = (cluster.memberIds as string[]).filter((id) => !id.includes("#step:"));
-      const memberSet = new Set(memberIds);
-      const boundaryEdges = (cluster.boundaryEdges as Array<Record<string, unknown>>).filter(
-        (edge) => memberSet.has(edge.from as string) || memberSet.has(edge.to as string),
-      );
-      return { ...cluster, memberIds, boundaryEdges };
+      const legacyEdges = computeBoundaryEdges(main.edges, memberIds);
+      const copy: Record<string, unknown> = { ...cluster, memberIds, boundaryEdges: legacyEdges };
+      delete copy.boundaryCounts;
+      return copy;
     });
-    for (const version of ["1.1.0", "1.2.0"] as const) {
+    for (const version of ["1.1.0", "1.2.0", "1.3.0"] as const) {
       const legacy = { ...current, schemaVersion: version, nodes, clusters };
       const result = validateGraphJson(legacy);
       expect(result.ok, `schemaVersion ${version}`).toBe(true);
+      if (result.ok) {
+        expect(result.graph.schemaVersion).toBe(version);
+        for (const cluster of result.graph.clusters) {
+          expect("boundaryEdges" in cluster).toBe(false);
+          expect(cluster.boundaryCounts.outgoing + cluster.boundaryCounts.incoming).toBeGreaterThanOrEqual(0);
+        }
+      }
     }
     // v1.1 nodes may omit comprehension metadata entirely.
     const v11 = {
@@ -146,6 +154,31 @@ describe("local JSON graph validation", () => {
       clusters,
     };
     expect(validateGraphJson(v11).ok).toBe(true);
+  });
+
+  it("validates v2.0.0 compact boundaryCounts and rejects duplicated legacy boundaryEdges", () => {
+    const missing = cloneMain();
+    const cluster = (missing.clusters as Array<Record<string, unknown>>)[0]!;
+    delete cluster.boundaryCounts;
+    const missingResult = validateGraphJson(missing);
+    expect(missingResult.ok).toBe(false);
+    if (!missingResult.ok) {
+      expect(missingResult.errors.some((error) => error.includes("boundaryCounts"))).toBe(true);
+    }
+
+    const badCount = cloneMain();
+    const badCluster = (badCount.clusters as Array<Record<string, unknown>>)[0]!;
+    (badCluster.boundaryCounts as Record<string, unknown>).incoming = -1;
+    expect(validateGraphJson(badCount).ok).toBe(false);
+
+    const duplicated = cloneMain();
+    const dupCluster = (duplicated.clusters as Array<Record<string, unknown>>)[0]!;
+    dupCluster.boundaryEdges = [];
+    const dupResult = validateGraphJson(duplicated);
+    expect(dupResult.ok).toBe(false);
+    if (!dupResult.ok) {
+      expect(dupResult.errors.some((error) => error.includes("unexpected property"))).toBe(true);
+    }
   });
 
   it("reports invalid JSON text clearly", () => {

@@ -145,13 +145,14 @@ private def edgeToJson (e : Edge) : Json :=
     ("isTransitive", Json.bool e.isTransitive)
   ]
 
-private def boundaryEdgeToJson (e : BoundaryEdge) : Json :=
+private def boundaryCountsToJson (b : BoundaryCounts) : Json :=
   Json.mkObj [
-    ("id", Json.str e.id),
-    ("from", Json.str e.fromId),
-    ("to", Json.str e.toId),
-    ("kind", Json.str e.kind),
-    ("direction", Json.str e.direction)
+    ("incoming", Json.num (JsonNumber.fromNat b.incoming)),
+    ("outgoing", Json.num (JsonNumber.fromNat b.outgoing)),
+    ("incomingProof", Json.num (JsonNumber.fromNat b.incomingProof)),
+    ("outgoingProof", Json.num (JsonNumber.fromNat b.outgoingProof)),
+    ("incomingType", Json.num (JsonNumber.fromNat b.incomingType)),
+    ("outgoingType", Json.num (JsonNumber.fromNat b.outgoingType))
   ]
 
 private def clusterToJson (c : Cluster) : Json :=
@@ -165,7 +166,7 @@ private def clusterToJson (c : Cluster) : Json :=
     ("depth", Json.num (JsonNumber.fromNat c.depth)),
     ("memberIds", stringArrayToJson c.memberIds),
     ("childClusterIds", stringArrayToJson c.childClusterIds),
-    ("boundaryEdges", Json.arr (c.boundaryEdges.map boundaryEdgeToJson)),
+    ("boundaryCounts", boundaryCountsToJson c.boundaryCounts),
     ("containsSorry", Json.bool c.containsSorry),
     ("containsNonStandardAxiom", Json.bool c.containsNonStandardAxiom)
   ]

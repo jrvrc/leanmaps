@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import type { LayerMode, ProjectedGraph } from "../graph/projection";
+import type { ProgressSummary } from "../graph/progress";
 
 export interface GraphOption {
   value: string;
@@ -31,12 +32,17 @@ interface ToolbarProps {
   onInspectorToggle: () => void;
   onOpenFile: (file: File) => void;
   onNavigate: (id: string) => void;
+  progress: ProgressSummary;
+  onResetProgress: () => void;
+  fileFilter: string | null;
+  onClearFileFilter: () => void;
 }
 
 const LAYERS: { value: LayerMode; label: string; hint: string }[] = [
   { value: "proof", label: "Proof", hint: "Proof / value dependency edges" },
   { value: "statement", label: "Statement", hint: "Statement / type dependency edges" },
   { value: "both", label: "Both", hint: "Proof and statement edges" },
+  { value: "files", label: "Files", hint: "Files & imports: one node per source file/module" },
 ];
 
 export function Toolbar({
@@ -64,8 +70,13 @@ export function Toolbar({
   onInspectorToggle,
   onOpenFile,
   onNavigate,
+  progress,
+  onResetProgress,
+  fileFilter,
+  onClearFileFilter,
 }: ToolbarProps) {
   const { stats, warnings } = projected;
+  const filesMode = projected.layer === "files";
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState("");
 
@@ -73,7 +84,11 @@ export function Toolbar({
     const targets: Array<{ id: string; label: string }> = [];
     for (const node of projected.nodes) {
       const label =
-        node.kind === "declaration" ? node.node.name : `chapter ${node.label}`;
+        node.kind === "declaration"
+          ? node.node.name
+          : node.kind === "file"
+            ? `file ${node.label}`
+            : `chapter ${node.label}`;
       targets.push({ id: node.id, label });
     }
     return targets.sort((a, b) =>
@@ -179,60 +194,64 @@ export function Toolbar({
       <div className="toolbar-group">
         <span className="control-label">Filters</span>
         <div className="pill-row">
-          <button
-            type="button"
-            className={`toggle-pill ${showPlumbing ? "is-active" : ""}`}
-            aria-pressed={showPlumbing}
-            title="Show deterministically folded plumbing / boilerplate declarations"
-            onClick={() => onShowPlumbingChange(!showPlumbing)}
-          >
-            <span className={`pill-dot ${showPlumbing ? "on" : ""}`} />
-            Plumbing
-            {!showPlumbing && stats.foldedPlumbingCount > 0 ? (
-              <span className="count-pill">{stats.foldedPlumbingCount} folded</span>
-            ) : (
-              <span className="count-pill muted">{stats.totalPlumbingCount}</span>
-            )}
-          </button>
+          {!filesMode ? (
+            <>
+              <button
+                type="button"
+                className={`toggle-pill ${showPlumbing ? "is-active" : ""}`}
+                aria-pressed={showPlumbing}
+                title="Show deterministically folded plumbing / boilerplate declarations"
+                onClick={() => onShowPlumbingChange(!showPlumbing)}
+              >
+                <span className={`pill-dot ${showPlumbing ? "on" : ""}`} />
+                Plumbing
+                {!showPlumbing && stats.foldedPlumbingCount > 0 ? (
+                  <span className="count-pill">{stats.foldedPlumbingCount} folded</span>
+                ) : (
+                  <span className="count-pill muted">{stats.totalPlumbingCount}</span>
+                )}
+              </button>
 
-          <button
-            type="button"
-            className={`toggle-pill ${showTransitive ? "is-active" : ""}`}
-            aria-pressed={showTransitive}
-            title="Show transitive proof edges (marked, never deleted by the extractor)"
-            onClick={() => onShowTransitiveChange(!showTransitive)}
-          >
-            <span className={`pill-dot ${showTransitive ? "on" : ""}`} />
-            Transitive
-          </button>
+              <button
+                type="button"
+                className={`toggle-pill ${showTransitive ? "is-active" : ""}`}
+                aria-pressed={showTransitive}
+                title="Show transitive proof edges (marked, never deleted by the extractor)"
+                onClick={() => onShowTransitiveChange(!showTransitive)}
+              >
+                <span className={`pill-dot ${showTransitive ? "on" : ""}`} />
+                Transitive
+              </button>
 
-          <button
-            type="button"
-            className={`toggle-pill ${showExternal ? "is-active" : ""}`}
-            aria-pressed={showExternal}
-            title="Show external core / Std / Mathlib declarations"
-            onClick={() => onShowExternalChange(!showExternal)}
-          >
-            <span className={`pill-dot ${showExternal ? "on" : ""}`} />
-            External
-            {!showExternal && stats.hiddenExternalCount > 0 ? (
-              <span className="count-pill">{stats.hiddenExternalCount} hidden</span>
-            ) : null}
-          </button>
+              <button
+                type="button"
+                className={`toggle-pill ${showExternal ? "is-active" : ""}`}
+                aria-pressed={showExternal}
+                title="Show external core / Std / Mathlib declarations"
+                onClick={() => onShowExternalChange(!showExternal)}
+              >
+                <span className={`pill-dot ${showExternal ? "on" : ""}`} />
+                External
+                {!showExternal && stats.hiddenExternalCount > 0 ? (
+                  <span className="count-pill">{stats.hiddenExternalCount} hidden</span>
+                ) : null}
+              </button>
 
-          <button
-            type="button"
-            className={`toggle-pill step-pill ${showSteps ? "is-active" : ""}`}
-            aria-pressed={showSteps}
-            title="Show L3 internal proof steps (have/let/induction/cases/calc/tactic) inside their owning declaration's cluster"
-            onClick={() => onShowStepsChange(!showSteps)}
-          >
-            <span className={`pill-dot ${showSteps ? "on" : ""}`} />
-            L3 Steps
-            <span className={`count-pill ${stats.totalStepCount === 0 ? "muted" : ""}`}>
-              {showSteps ? stats.renderedStepCount : stats.totalStepCount}
-            </span>
-          </button>
+              <button
+                type="button"
+                className={`toggle-pill step-pill ${showSteps ? "is-active" : ""}`}
+                aria-pressed={showSteps}
+                title="Show L3 internal proof steps (have/let/induction/cases/calc/tactic) inside their owning declaration's cluster"
+                onClick={() => onShowStepsChange(!showSteps)}
+              >
+                <span className={`pill-dot ${showSteps ? "on" : ""}`} />
+                L3 Steps
+                <span className={`count-pill ${stats.totalStepCount === 0 ? "muted" : ""}`}>
+                  {showSteps ? stats.renderedStepCount : stats.totalStepCount}
+                </span>
+              </button>
+            </>
+          ) : null}
 
           <button
             type="button"
@@ -262,7 +281,7 @@ export function Toolbar({
         <input
           ref={fileInputRef}
           type="file"
-          accept=".json,application/json"
+          accept=".json,.json.gz,.gz,application/json,application/gzip"
           className="file-input-hidden"
           onChange={handleFileChange}
         />
@@ -287,13 +306,33 @@ export function Toolbar({
       </div>
 
       <div className="toolbar-stats">
-        <span>
-          {stats.renderedDeclarationNodes} declarations
-          {stats.totalStepCount > 0
-            ? ` · ${stats.renderedStepCount}/${stats.totalStepCount} steps`
-            : ""}{" "}
-          · {stats.collapsedClusterNodes} chapters · {stats.projectedEdgeCount} edges
-        </span>
+        {fileFilter ? (
+          <span className="file-filter-chip" title={`Declaration map filtered to ${fileFilter}`}>
+            File: {fileFilter}
+            <button
+              type="button"
+              className="file-filter-clear"
+              aria-label="Clear file filter"
+              onClick={onClearFileFilter}
+            >
+              ✕
+            </button>
+          </span>
+        ) : null}
+        {filesMode ? (
+          <span>
+            {stats.fileCount ?? 0} files · {stats.folderCount ?? 0} folders ·{" "}
+            {stats.projectedEdgeCount} cross-file edges
+          </span>
+        ) : (
+          <span>
+            {stats.renderedDeclarationNodes} declarations
+            {stats.totalStepCount > 0
+              ? ` · ${stats.renderedStepCount}/${stats.totalStepCount} steps`
+              : ""}{" "}
+            · {stats.collapsedClusterNodes} chapters · {stats.projectedEdgeCount} edges
+          </span>
+        )}
         {stats.bundledEdgeCount > 0 ? (
           <span className="stat-accent">{stats.bundledEdgeCount} bundled</span>
         ) : null}
@@ -301,6 +340,19 @@ export function Toolbar({
         {warnings.containsNonStandardAxiom ? (
           <span className="warning-chip axiom">non-standard axiom</span>
         ) : null}
+        <span className="progress-controls" title="Reading progress is stored only in this browser">
+          <span className="progress-text">
+            Understood {progress.overall.done}/{progress.overall.total}
+          </span>
+          <button
+            type="button"
+            className="reset-progress-button"
+            disabled={progress.overall.done === 0}
+            onClick={onResetProgress}
+          >
+            Reset progress
+          </button>
+        </span>
       </div>
     </header>
   );

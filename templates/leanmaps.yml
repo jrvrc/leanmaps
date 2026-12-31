@@ -1,0 +1,183 @@
+# leanmaps proof-map publishing template
+#
+# Copy this file into `.github/workflows/leanmaps.yml` in your Lean 4 project.
+# Fill in the TODO placeholders below, then enable GitHub Pages with
+# "Source: GitHub Actions" in the repository settings.
+#
+# What it does:
+#   1. Builds your Lean project (using the toolchain pinned in lean-toolchain).
+#   2. Checks out and builds the leanmaps extractor at LEANMAPS_REF.
+#   3. Extracts THEOREM into a deterministic gzipped graph (graph.json.gz).
+#   4. Builds the open-source leanmaps viewer and publishes both to Pages.
+#      The landing page redirects to the viewer with ?source=<graph.json.gz>,
+#      so the map opens directly in the viewer. No server or LLM is involved.
+#
+# Toolchain matching (important):
+#   The extractor loads oleans compiled by your project, so your project's
+#   `lean-toolchain` MUST match leanmaps' pinned toolchain (currently
+#   leanprover/lean4:v4.37.1). The workflow fails early with a clear message if
+#   they differ. To use another Lean version, change the toolchain pins in BOTH
+#   your project and the leanmaps checkout (examples/, fixtures/, extractor/).
+#
+# Required edits:
+#   - THEOREM: fully qualified target declaration, e.g. "MyProject.main_theorem".
+#   - LEANMAPS_REPO / LEANMAPS_REF: keep defaults or point to your fork/ref.
+#   - PROJECT_DIR: path to your Lake project (usually "." at repo root).
+#   - On a custom domain or user/org Pages site, no further edits are needed;
+#     the generated landing page resolves graph.json.gz relative to its own URL.
+
+name: Publish leanmaps proof map
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  # TODO: set your target declaration (fully qualified Lean name).
+  THEOREM: "MyProject.main_theorem"
+  # TODO: set the Lake project path inside this repository (usually ".").
+  PROJECT_DIR: "."
+  # Optional: pin the leanmaps tool repository (owner/repo) and ref.
+  LEANMAPS_REPO: "jrvrc/leanmaps"
+  LEANMAPS_REF: "v0.3.0"
+  LEANMAPS_TOOL_DIR: ".leanmaps-tool"
+  SITE_DIR: "_site"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out your Lean project
+        uses: actions/checkout@v4
+
+      - name: Check out leanmaps extractor + viewer
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.LEANMAPS_REPO }}
+          ref: ${{ env.LEANMAPS_REF }}
+          path: ${{ env.LEANMAPS_TOOL_DIR }}
+
+      - name: Set up elan (Lean toolchain manager)
+        shell: bash
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Verify lean-toolchain matches leanmaps
+        shell: bash
+        run: |
+          user_tc="$(tr -d '[:space:]' < "$PROJECT_DIR/lean-toolchain")"
+          tool_tc="$(tr -d '[:space:]' < "$LEANMAPS_TOOL_DIR/extractor/lean-toolchain")"
+          echo "project toolchain:  $user_tc"
+          echo "leanmaps toolchain: $tool_tc"
+          if [ "$user_tc" != "$tool_tc" ]; then
+            echo "::error::Toolchain mismatch. Update your project's lean-toolchain to $tool_tc (or patch leanmaps toolchain pins in your fork) and retry."
+            exit 1
+          fi
+
+      - name: Build your Lean project
+        shell: bash
+        run: |
+          cd "$PROJECT_DIR"
+          lake build
+
+      - name: Build the leanmaps extractor
+        shell: bash
+        run: |
+          cd "$LEANMAPS_TOOL_DIR/extractor"
+          lake build
+
+      - name: Extract deterministic graph.json.gz
+        shell: bash
+        run: |
+          mkdir -p "$SITE_DIR"
+          workspace_root="$(pwd)"
+          project_root="$(cd "$PROJECT_DIR" && pwd)"
+          cd "$LEANMAPS_TOOL_DIR/extractor"
+          lake exe leanmaps "$project_root" "$THEOREM" --with-steps \
+            --out "$workspace_root/$SITE_DIR/graph.json.gz"
+          cd "$workspace_root"
+          ls -lh "$SITE_DIR/graph.json.gz"
+          sha256sum "$SITE_DIR/graph.json.gz"
+
+      - name: Set up Node.js and pnpm for the viewer
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Build the leanmaps viewer
+        shell: bash
+        run: |
+          pnpm --dir "$LEANMAPS_TOOL_DIR/web" install --frozen-lockfile
+          pnpm --dir "$LEANMAPS_TOOL_DIR/web" build
+          mkdir -p "$SITE_DIR/viewer"
+          cp -R "$LEANMAPS_TOOL_DIR/web/dist/." "$SITE_DIR/viewer/"
+
+      - name: Write Pages landing page (redirects to viewer?source=...)
+        shell: bash
+        run: |
+          cat > "$SITE_DIR/index.html" <<'HTML'
+          <!doctype html>
+          <html lang="en">
+            <head>
+              <meta charset="utf-8" />
+              <meta name="viewport" content="width=device-width, initial-scale=1" />
+              <title>leanmaps</title>
+              <style>
+                body { font-family: system-ui, sans-serif; padding: 2rem; color: #0f172a; }
+                a { color: #4338ca; }
+              </style>
+            </head>
+            <body>
+              <p>Opening this proof map in the leanmaps viewer…</p>
+              <p>
+                <a id="link" href="./viewer/index.html">Open viewer manually</a>
+              </p>
+              <script>
+                const base = new URL("./", window.location.href);
+                const graphUrl = new URL("graph.json.gz", base).href;
+                const viewerUrl =
+                  new URL("viewer/index.html", base).href +
+                  "?source=" +
+                  encodeURIComponent(graphUrl);
+                document.getElementById("link").href = viewerUrl;
+                window.location.replace(viewerUrl);
+              </script>
+            </body>
+          </html>
+          HTML
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ env.SITE_DIR }}
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

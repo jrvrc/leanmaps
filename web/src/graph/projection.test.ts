@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BUNDLED_GRAPHS } from "../data";
 import type { Graph } from "../types";
+import { computeBoundaryEdges } from "./boundary";
 import {
   allClusterIds,
   collapseToL1ExpandedClusterIds,
@@ -92,7 +93,7 @@ describe("graph projection", () => {
     for (const cluster of graph.clusters) {
       if (!summaryIds.includes(cluster.id)) continue;
       const memberSet = new Set(cluster.memberIds);
-      for (const boundary of cluster.boundaryEdges) {
+      for (const boundary of computeBoundaryEdges(graph.edges, memberSet)) {
         const original = graph.edges.find((edge) => edge.id === boundary.id);
         expect(original).toBeDefined();
         const from = projected.representativeByNodeId[boundary.from]!;
@@ -214,8 +215,11 @@ describe("graph projection", () => {
       (container) => container.id === "cluster:Fixture.sorry_theorem",
     );
     expect(rootContainer).toBeDefined();
-    expect(rootContainer!.containsSorry).toBe(true);
-    expect(rootContainer!.containsNonStandardAxiom).toBe(true);
+    expect(rootContainer!.kind).toBe("cluster-container");
+    if (rootContainer && rootContainer.kind === "cluster-container") {
+      expect(rootContainer.containsSorry).toBe(true);
+      expect(rootContainer.containsNonStandardAxiom).toBe(true);
+    }
 
     const chapterSummary = projected.nodes.find(
       (node) => node.id === "cluster:Fixture.shift_eq_from_axiom",

@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webDir = path.resolve(here, "..");
@@ -233,7 +234,7 @@ function checkBookkeepingPlumbing(graph, target, nodeMap) {
 }
 
 function checkNodeComprehension(graph, target, nodeMap) {
-  assert.equal(graph.schemaVersion, "1.3.0", `${target}: schemaVersion must be 1.3.0`);
+  assert.equal(graph.schemaVersion, "2.0.0", `${target}: schemaVersion must be 2.0.0`);
   let snippets = 0;
   let signatures = 0;
   for (const node of graph.nodes) {
@@ -347,7 +348,7 @@ function assertNoEphemeralNames(graph, target) {
 }
 
 function checkProofSteps(graph, target, nodeMap) {
-  assert.equal(graph.schemaVersion, "1.3.0", `${target}: schemaVersion must be 1.3.0`);
+  assert.equal(graph.schemaVersion, "2.0.0", `${target}: schemaVersion must be 2.0.0`);
   const steps = graph.nodes.filter((node) => node.role === "step");
   assert.ok(steps.length > 0, `${target}: expected extracted L3 proof steps`);
 
@@ -520,6 +521,11 @@ function checkTransitiveReachability(graph, target) {
 
 function checkClusters(graph, target, nodeMap) {
   for (const cluster of graph.clusters) {
+    assert.equal(
+      Object.prototype.hasOwnProperty.call(cluster, "boundaryEdges"),
+      false,
+      `${target}: ${cluster.id} must not duplicate full boundaryEdges`,
+    );
     const memberSet = new Set(cluster.memberIds);
     const expected = graph.edges
       .filter((e) => memberSet.has(e.from) !== memberSet.has(e.to))
@@ -536,18 +542,29 @@ function checkClusters(graph, target, nodeMap) {
         if (a.kind !== b.kind) return a.kind < b.kind ? -1 : 1;
         return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
       });
-
-    const actual = cluster.boundaryEdges;
-    assert.equal(
-      actual.length,
-      expected.length,
-      `${target}: ${cluster.id} boundary edge count mismatch (${actual.length} vs ${expected.length})`,
-    );
-    const key = (e) => `${e.id}|${e.from}|${e.to}|${e.kind}|${e.direction}`;
+    const expectedCounts = {
+      incoming: 0,
+      outgoing: 0,
+      incomingProof: 0,
+      outgoingProof: 0,
+      incomingType: 0,
+      outgoingType: 0,
+    };
+    for (const edge of expected) {
+      if (edge.direction === "outgoing") {
+        expectedCounts.outgoing += 1;
+        if (edge.kind === "proof") expectedCounts.outgoingProof += 1;
+        else expectedCounts.outgoingType += 1;
+      } else {
+        expectedCounts.incoming += 1;
+        if (edge.kind === "proof") expectedCounts.incomingProof += 1;
+        else expectedCounts.incomingType += 1;
+      }
+    }
     assert.deepEqual(
-      actual.map(key),
-      expected.map(key),
-      `${target}: ${cluster.id} boundary edges must equal exact crossing-edge union`,
+      cluster.boundaryCounts,
+      expectedCounts,
+      `${target}: ${cluster.id} boundaryCounts must equal counts of exact on-demand crossing-edge union`,
     );
 
     const memberNodes = cluster.memberIds.map((id) => {
@@ -635,7 +652,7 @@ function printMainSummary(graph) {
   console.log("Clusters:");
   for (const c of graph.clusters) {
     console.log(
-      `  - ${c.id} label="${c.label}" parent=${c.parentClusterId ?? "null"} depth=${c.depth} members=${c.memberIds.length} boundary=${c.boundaryEdges.length} containsSorry=${c.containsSorry} containsNonStandardAxiom=${c.containsNonStandardAxiom}`,
+      `  - ${c.id} label="${c.label}" parent=${c.parentClusterId ?? "null"} depth=${c.depth} members=${c.memberIds.length} boundary in/out=${c.boundaryCounts.incoming}/${c.boundaryCounts.outgoing} containsSorry=${c.containsSorry} containsNonStandardAxiom=${c.containsNonStandardAxiom}`,
     );
   }
   console.log("Top 5 nodes by prominence (scale 0..1000):");
@@ -687,23 +704,37 @@ function main() {
   for (const target of targets) {
     const out1 = path.join(tmpDir, `${target.slug}-1.json`);
     const out2 = path.join(tmpDir, `${target.slug}-2.json`);
-    console.log(`\n[${target.name}] running extractor twice...`);
-    run(
-      "lake",
-      ["exe", "leanmaps", target.projectDir, target.name, "--with-steps", "--out", out1],
-      { cwd: extractorDir },
-    );
-    run(
-      "lake",
-      ["exe", "leanmaps", target.projectDir, target.name, "--with-steps", "--out", out2],
-      { cwd: extractorDir },
-    );
+    const gz1 = path.join(tmpDir, `${target.slug}-1.json.gz`);
+    const gz2 = path.join(tmpDir, `${target.slug}-2.json.gz`);
+    console.log(`\n[${target.name}] running extractor twice (raw + gzip)...`);
+    for (const out of [out1, out2, gz1, gz2]) {
+      run(
+        "lake",
+        ["exe", "leanmaps", target.projectDir, target.name, "--with-steps", "--out", out],
+        { cwd: extractorDir },
+      );
+    }
 
     const bytes1 = readFileSync(out1);
     const bytes2 = readFileSync(out2);
-    assert.ok(bytes1.equals(bytes2), `${target.name}: two runs are not byte-identical`);
+    assert.ok(bytes1.equals(bytes2), `${target.name}: two raw runs are not byte-identical`);
     const digest = crypto.createHash("sha256").update(bytes1).digest("hex");
-    console.log(`  a. deterministic: yes (sha256 ${digest})`);
+    const gzBytes1 = readFileSync(gz1);
+    const gzBytes2 = readFileSync(gz2);
+    assert.ok(gzBytes1.equals(gzBytes2), `${target.name}: two gzip runs are not byte-identical`);
+    assert.equal(gzBytes1[0], 0x1f, `${target.name}: gzip magic byte 0`);
+    assert.equal(gzBytes1[1], 0x8b, `${target.name}: gzip magic byte 1`);
+    for (let i = 4; i <= 7; i += 1) {
+      assert.equal(gzBytes1[i], 0, `${target.name}: gzip header mtime must be 0`);
+    }
+    assert.ok(
+      gunzipSync(gzBytes1).equals(bytes1),
+      `${target.name}: gunzipped bytes must equal raw JSON output`,
+    );
+    const gzDigest = crypto.createHash("sha256").update(gzBytes1).digest("hex");
+    console.log(
+      `  a. deterministic raw + gzip: yes (raw ${bytes1.length} B sha256 ${digest}; gz ${gzBytes1.length} B sha256 ${gzDigest})`,
+    );
 
     const validation = run(
       "pnpm",
@@ -711,7 +742,13 @@ function main() {
       { cwd: repoRoot },
     );
     assert.match(validation, /valid:/, `${target.name}: schema validator did not report valid`);
-    console.log(`  b. schema: valid (pnpm --dir web run validate-schema)`);
+    const gzValidation = run(
+      "pnpm",
+      ["--dir", "web", "run", "validate-schema", gz1],
+      { cwd: repoRoot },
+    );
+    assert.match(gzValidation, /valid:/, `${target.name}: gzip schema validator did not report valid`);
+    console.log(`  b. schema: valid for raw + .json.gz (pnpm --dir web run validate-schema)`);
 
     const graph = JSON.parse(bytes1.toString("utf8"));
     graphs.set(target.name, graph);
@@ -723,7 +760,7 @@ function main() {
     checkTransitiveReachability(graph, target.name);
     console.log("  c. transitive reduction preserves project-local reachability: yes");
     checkClusters(graph, target.name, nodeMap);
-    console.log(`  d. all ${graph.clusters.length} cluster boundaries exact: yes`);
+    console.log(`  d. all ${graph.clusters.length} cluster boundaries exact (compact counts verified against on-demand crossing-edge unions): yes`);
 
     const noStepsOut = path.join(tmpDir, `${target.slug}-no-steps.json`);
     run(
@@ -737,7 +774,7 @@ function main() {
       false,
       `${target.name}: --no-steps must emit declaration-only graph`,
     );
-    assert.equal(noStepsGraph.schemaVersion, "1.3.0", `${target.name}: --no-steps schemaVersion`);
+    assert.equal(noStepsGraph.schemaVersion, "2.0.0", `${target.name}: --no-steps schemaVersion`);
     const noStepsValidation = run(
       "pnpm",
       ["--dir", "web", "run", "validate-schema", noStepsOut],

@@ -8,3 +8,4 @@ import LeanMaps.Prominence
 import LeanMaps.Analysis
 import LeanMaps.InfoSteps
 import LeanMaps.Json
+import LeanMaps.Gzip

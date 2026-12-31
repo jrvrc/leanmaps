@@ -27,6 +27,7 @@ import {
   findNodeById,
   type ProjectedGraph,
 } from "../graph/projection";
+import type { ProgressCount } from "../graph/progress";
 import { semanticZoomFor } from "../graph/semanticZoom";
 import { computeTraceHighlight, type TraceTone } from "../graph/trace";
 import {
@@ -37,7 +38,13 @@ import {
 import { EDGE_COLORS } from "../theme";
 import { BundleEdge } from "./BundleEdge";
 import { GraphLegendPanel } from "./LegendPanel";
-import { ClusterContainerNode, ClusterSummaryNode, DeclarationNode } from "./LeanNodes";
+import {
+  ClusterContainerNode,
+  ClusterSummaryNode,
+  DeclarationNode,
+  FileNode,
+  FolderContainerNode,
+} from "./LeanNodes";
 import { TraceBar } from "./TraceBar";
 import type { LeanFlowEdge, LeanFlowNode } from "./flowTypes";
 
@@ -45,6 +52,8 @@ const NODE_TYPES = {
   declaration: DeclarationNode,
   "cluster-summary": ClusterSummaryNode,
   "cluster-container": ClusterContainerNode,
+  file: FileNode,
+  "folder-container": FolderContainerNode,
 };
 
 const EDGE_TYPES = {
@@ -68,6 +77,8 @@ interface GraphCanvasProps {
   onTraceNodeClick: (id: string, enableTrace: boolean) => void;
   onClearTrace: () => void;
   onDropFile: (file: File) => void;
+  understoodIds: ReadonlySet<string>;
+  progressByClusterId: Record<string, ProgressCount>;
 }
 
 interface LaidOutState {
@@ -109,10 +120,15 @@ function nodeLabel(projected: ProjectedGraph, id: string): string {
   const node = findNodeById(projected, id);
   if (node) {
     if (node.kind === "declaration") return node.node.name;
+    if (node.kind === "file") return `file ${node.label}`;
     return `chapter ${node.label} (${node.memberCount} decls)`;
   }
   const container = findContainerById(projected, id);
-  if (container) return `chapter ${container.label}`;
+  if (container) {
+    return container.kind === "folder-container"
+      ? `folder ${container.path}`
+      : `chapter ${container.label}`;
+  }
   return id;
 }
 
@@ -133,6 +149,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     onTraceNodeClick,
     onClearTrace,
     onDropFile,
+    understoodIds,
+    progressByClusterId,
   },
   ref,
 ) {
@@ -304,7 +322,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       };
       if (place.kind === "cluster-container") {
         const container = findContainerById(displayProjected, place.id);
-        if (!container) continue;
+        if (!container || container.kind !== "cluster-container") continue;
         result.push({
           ...common,
           type: "cluster-container",
@@ -316,6 +334,23 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             projected: container,
             detail,
             onToggleCluster: handleToggleCluster,
+            onSelect,
+            progress: progressByClusterId[container.clusterId] ?? null,
+          },
+        });
+      } else if (place.kind === "folder-container") {
+        const container = findContainerById(displayProjected, place.id);
+        if (!container || container.kind !== "folder-container") continue;
+        result.push({
+          ...common,
+          type: "folder-container",
+          className: "cluster-container-flow-node folder-container-flow-node",
+          selectable: false,
+          selected: selectedId === place.id,
+          data: {
+            kind: "folder-container",
+            projected: container,
+            detail,
             onSelect,
           },
         });
@@ -336,6 +371,25 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             dimmed: traceActive && !highlightedNodes.has(place.id),
             traceTone: traceToneFor(place.id),
             onToggleCluster: handleToggleCluster,
+            progress: progressByClusterId[node.id] ?? null,
+          },
+        });
+      } else if (place.kind === "file") {
+        const node = findNodeById(displayProjected, place.id);
+        if (!node || node.kind !== "file") continue;
+        result.push({
+          ...common,
+          type: "file",
+          sourcePosition: Position.Right,
+          targetPosition: Position.Left,
+          selected: selectedId === place.id,
+          data: {
+            kind: "file",
+            projected: node,
+            selected: selectedId === place.id,
+            detail,
+            dimmed: traceActive && !highlightedNodes.has(place.id),
+            traceTone: traceToneFor(place.id),
           },
         });
       } else {
@@ -354,12 +408,22 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             detail,
             dimmed: traceActive && !highlightedNodes.has(place.id),
             traceTone: traceToneFor(place.id),
+            isUnderstood: node.node.role !== "step" && understoodIds.has(node.id),
           },
         });
       }
     }
     return result;
-  }, [detail, handleToggleCluster, laidOut, onSelect, selectedId, traceHighlight]);
+  }, [
+    detail,
+    handleToggleCluster,
+    laidOut,
+    onSelect,
+    progressByClusterId,
+    selectedId,
+    traceHighlight,
+    understoodIds,
+  ]);
 
   const flowEdges = useMemo<LeanFlowEdge[]>(() => {
     if (!laidOut) return [];
@@ -411,9 +475,18 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
   const minimapNodeColor = useCallback((node: LeanFlowNode) => {
     if (node.data.kind === "cluster-container") return "#ddd6fe";
+    if (node.data.kind === "folder-container") return "#dbeafe";
     if (node.data.kind === "cluster-summary") {
       if (node.data.dimmed) return "#e2e8f0";
       return "#a78bfa";
+    }
+    if (node.data.kind === "file") {
+      if (node.data.dimmed) return "#e2e8f0";
+      const file = node.data.projected;
+      if (file.containsSorry) return "#ef4444";
+      if (file.containsNonStandardAxiom) return "#f59e0b";
+      if (file.isTargetFile) return "#4338ca";
+      return "#0ea5e9";
     }
     if (node.data.dimmed) return "#e2e8f0";
     const graphNode = node.data.projected.node;
@@ -486,7 +559,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         <div className="drop-overlay" aria-hidden="true">
           <div className="drop-overlay-card">
             <span className="drop-overlay-icon">⇪</span>
-            <span>Drop a schema-valid leanmaps .json file to open it</span>
+            <span>Drop a schema-valid leanmaps .json or .json.gz file to open it</span>
           </div>
         </div>
       ) : null}

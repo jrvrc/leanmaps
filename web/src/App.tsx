@@ -1,17 +1,33 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BUNDLED_GRAPH_KEYS,
   BUNDLED_GRAPH_LABELS,
   BUNDLED_GRAPHS,
   type BundledGraphKey,
 } from "./data";
+import { projectFilesGraph } from "./graph/filesProjection";
 import {
   collapseToL1ExpandedClusterIds,
   expandAllClusterIds,
   projectGraph,
   toggleClusterExpansion,
   type LayerMode,
+  type MapLayerMode,
 } from "./graph/projection";
+import {
+  clearUnderstoodIds,
+  computeProgressSummary,
+  loadUnderstoodIds,
+  saveUnderstoodIds,
+  toggleUnderstoodId,
+  type StorageLike,
+} from "./graph/progress";
+import {
+  decodeGraphBytes,
+  fetchRemoteGraphText,
+  sourceParamFromSearch,
+  validateSourceUrl,
+} from "./graph/remoteSource";
 import { updateTraceSelection } from "./graph/trace";
 import { parseGraphJson } from "./graph/validateGraph";
 import { GraphCanvas, type GraphCanvasHandle } from "./components/GraphCanvas";
@@ -26,6 +42,20 @@ interface CustomGraph {
   graph: Graph;
 }
 
+function browserStorage(): StorageLike | null {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return null;
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function isSupportedLocalGraphName(name: string): boolean {
+  const lower = name.toLowerCase();
+  return lower.endsWith(".json") || lower.endsWith(".json.gz") || lower.endsWith(".gz");
+}
+
 export default function App() {
   const [graphKey, setGraphKey] = useState<GraphKey>("sqrt2_irrational");
   const [customGraph, setCustomGraph] = useState<CustomGraph | null>(null);
@@ -37,6 +67,8 @@ export default function App() {
       : BUNDLED_GRAPHS[graphKey === "custom" ? "sqrt2_irrational" : graphKey];
 
   const [layer, setLayer] = useState<LayerMode>("proof");
+  const [lastMapLayer, setLastMapLayer] = useState<MapLayerMode>("proof");
+  const [fileFilter, setFileFilter] = useState<string | null>(null);
   const [showPlumbing, setShowPlumbing] = useState(false);
   const [showTransitive, setShowTransitive] = useState(false);
   const [showExternal, setShowExternal] = useState(false);
@@ -49,6 +81,7 @@ export default function App() {
   const [traceMode, setTraceMode] = useState(false);
   const [traceSelection, setTraceSelection] = useState<string[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [sourceLoadingUrl, setSourceLoadingUrl] = useState<string | null>(null);
   const [workspaceRoot, setWorkspaceRoot] = useState<string>(() => {
     try {
       return window.localStorage.getItem("leanmaps.workspaceRoot") ?? "";
@@ -56,29 +89,44 @@ export default function App() {
       return "";
     }
   });
+  const [understoodIds, setUnderstoodIds] = useState<Set<string>>(() =>
+    loadUnderstoodIds(browserStorage(), BUNDLED_GRAPHS.sqrt2_irrational),
+  );
   const canvasRef = useRef<GraphCanvasHandle | null>(null);
 
-  const projected = useMemo(
-    () =>
-      projectGraph({
-        graph: resolvedGraph,
-        layer,
-        showPlumbing,
-        showTransitive,
-        showExternal,
-        showSteps,
-        expandedClusterIds,
-      }),
-    [
-      resolvedGraph,
+  useEffect(() => {
+    setUnderstoodIds(loadUnderstoodIds(browserStorage(), resolvedGraph));
+  }, [resolvedGraph]);
+
+  const progress = useMemo(
+    () => computeProgressSummary(resolvedGraph, understoodIds),
+    [resolvedGraph, understoodIds],
+  );
+
+  const projected = useMemo(() => {
+    if (layer === "files") {
+      return projectFilesGraph(resolvedGraph);
+    }
+    return projectGraph({
+      graph: resolvedGraph,
       layer,
       showPlumbing,
       showTransitive,
       showExternal,
       showSteps,
+      fileFilter,
       expandedClusterIds,
-    ],
-  );
+    });
+  }, [
+    resolvedGraph,
+    layer,
+    showPlumbing,
+    showTransitive,
+    showExternal,
+    showSteps,
+    fileFilter,
+    expandedClusterIds,
+  ]);
 
   const graphOptions = useMemo<GraphOption[]>(
     () => [
@@ -100,6 +148,7 @@ export default function App() {
     setSelectedId(null);
     setTraceSelection([]);
     setErrorMessage(null);
+    setFileFilter(null);
   }, []);
 
   const handleGraphChange = useCallback(
@@ -131,19 +180,50 @@ export default function App() {
       setSelectedId(null);
       setTraceSelection([]);
       setErrorMessage(null);
+      setFileFilter(null);
       return true;
     },
     [],
   );
 
+  // Optional ?source=<http(s) URL> remote graph loading on page load.
+  useEffect(() => {
+    const source = sourceParamFromSearch(window.location.search);
+    if (source === null) return;
+    const validation = validateSourceUrl(source);
+    if (!validation.ok) {
+      setErrorMessage(`Could not load ?source= graph: ${validation.error}`);
+      return;
+    }
+    let cancelled = false;
+    setSourceLoadingUrl(validation.url);
+    void fetchRemoteGraphText(validation.url)
+      .then((text) => {
+        if (cancelled) return;
+        loadGraphText(text, validation.url);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        const detail = error instanceof Error ? error.message : String(error);
+        setErrorMessage(`Could not load remote graph: ${detail}`);
+      })
+      .finally(() => {
+        if (!cancelled) setSourceLoadingUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadGraphText]);
+
   const handleOpenFile = useCallback(
     async (file: File) => {
-      if (!file.name.toLowerCase().endsWith(".json")) {
-        setErrorMessage(`Could not open "${file.name}": expected a local .json file`);
+      if (!isSupportedLocalGraphName(file.name)) {
+        setErrorMessage(`Could not open "${file.name}": expected a local .json or .json.gz file`);
         return;
       }
       try {
-        const text = await file.text();
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const text = await decodeGraphBytes(bytes, file.name);
         loadGraphText(text, file.name);
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
@@ -183,6 +263,10 @@ export default function App() {
     (id: string) => {
       const targetNode = resolvedGraph.nodes.find((node) => node.id === id);
       if (targetNode?.role === "step") setShowSteps(true);
+      if (id.startsWith("file:") || id.startsWith("folder:")) {
+        setSelectedId(id);
+        return;
+      }
       setSelectedId(id);
       canvasRef.current?.focusNode(id);
     },
@@ -229,6 +313,62 @@ export default function App() {
     }
   }, []);
 
+  const handleToggleUnderstood = useCallback(
+    (id: string) => {
+      setUnderstoodIds((current) => {
+        const next = toggleUnderstoodId(current, id);
+        saveUnderstoodIds(browserStorage(), resolvedGraph, next);
+        return next;
+      });
+    },
+    [resolvedGraph],
+  );
+
+  const handleResetProgress = useCallback(() => {
+    clearUnderstoodIds(browserStorage(), resolvedGraph);
+    setUnderstoodIds(new Set());
+  }, [resolvedGraph]);
+
+  const handleLayerChange = useCallback(
+    (next: LayerMode) => {
+      if (next !== "files") setLastMapLayer(next);
+      if ((layer === "files") !== (next === "files")) {
+        setSelectedId(null);
+        setTraceSelection([]);
+      }
+      setLayer(next);
+    },
+    [layer],
+  );
+
+  const handleOpenFileInMap = useCallback(
+    (fileKey: string, declarationId?: string | null) => {
+      setFileFilter(fileKey);
+      setLayer(lastMapLayer);
+      setTraceSelection([]);
+      if (declarationId) {
+        const declaration = resolvedGraph.nodes.find((node) => node.id === declarationId);
+        if (declaration?.role === "step") setShowSteps(true);
+        const containingClusters = resolvedGraph.clusters
+          .filter((cluster) => cluster.memberIds.includes(declarationId))
+          .map((cluster) => cluster.id);
+        if (containingClusters.length > 0) {
+          setExpandedClusterIds((current) =>
+            [...new Set([...current, ...containingClusters])].sort(),
+          );
+        }
+        setSelectedId(declarationId);
+      } else {
+        setSelectedId(null);
+      }
+    },
+    [resolvedGraph, lastMapLayer],
+  );
+
+  const handleClearFileFilter = useCallback(() => {
+    setFileFilter(null);
+  }, []);
+
   return (
     <div className="app">
       <Toolbar
@@ -236,7 +376,7 @@ export default function App() {
         graphOptions={graphOptions}
         onGraphChange={handleGraphChange}
         layer={layer}
-        onLayerChange={setLayer}
+        onLayerChange={handleLayerChange}
         showPlumbing={showPlumbing}
         onShowPlumbingChange={setShowPlumbing}
         showTransitive={showTransitive}
@@ -256,7 +396,17 @@ export default function App() {
         onInspectorToggle={() => setInspectorOpen((open) => !open)}
         onOpenFile={(file) => void handleOpenFile(file)}
         onNavigate={handleNavigate}
+        progress={progress}
+        onResetProgress={handleResetProgress}
+        fileFilter={fileFilter}
+        onClearFileFilter={handleClearFileFilter}
       />
+      {sourceLoadingUrl ? (
+        <div className="loading-banner" role="status" aria-live="polite">
+          <span className="loading-banner-spinner" aria-hidden="true" />
+          <span>Loading graph from {sourceLoadingUrl}…</span>
+        </div>
+      ) : null}
       {errorMessage ? (
         <div className="error-banner" role="alert">
           <span className="error-banner-icon" aria-hidden="true">
@@ -286,6 +436,8 @@ export default function App() {
           onTraceNodeClick={handleTraceNodeClick}
           onClearTrace={handleClearTrace}
           onDropFile={handleDropFile}
+          understoodIds={understoodIds}
+          progressByClusterId={progress.byClusterId}
         />
         {inspectorOpen ? (
           <Inspector
@@ -297,6 +449,9 @@ export default function App() {
             onTraceFrom={handleTraceFromInspector}
             workspaceRoot={workspaceRoot}
             onWorkspaceRootChange={handleWorkspaceRootChange}
+            understoodIds={understoodIds}
+            onToggleUnderstood={handleToggleUnderstood}
+            onOpenFileInMap={handleOpenFileInMap}
           />
         ) : null}
       </div>

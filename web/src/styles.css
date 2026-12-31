@@ -2762,3 +2762,195 @@ body,
   color: #0f172a;
   font-size: 12px;
 }
+
+/* ---------- v0.3.0: progress, files & imports, remote source loading ---------- */
+
+.understood-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #dcfce7;
+  border: 1px solid #86efac;
+  color: #15803d;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.lean-node.is-understood {
+  border-color: #86efac;
+}
+
+.lean-node.is-understood.is-target {
+  border-color: #16a34a;
+}
+
+.progress-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #15803d;
+  font-size: 8.4px;
+  font-weight: 750;
+  white-space: nowrap;
+  line-height: 1.35;
+  margin-right: auto;
+}
+
+.cluster-node-footer .progress-chip {
+  margin-right: auto;
+}
+
+.container-meta.progress-chip {
+  margin-right: 0;
+}
+
+.role-chip.role-file {
+  background: #e0f2fe;
+  color: #075985;
+}
+
+.role-chip.role-folder {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.lean-node.file-node {
+  --accent: #0284c7;
+  border-color: #7dd3fc;
+  background: linear-gradient(180deg, #f0f9ff, #ffffff 76%);
+}
+
+.lean-node.file-node.has-sorry {
+  border-color: #ef4444;
+}
+
+.lean-node.file-node.has-axiom {
+  border-color: #eab308;
+}
+
+.folder-container-node {
+  border-color: rgba(37, 99, 235, 0.28);
+  background: rgba(37, 99, 235, 0.03);
+}
+
+.folder-container-node .cluster-container-header {
+  border-color: rgba(96, 165, 250, 0.5);
+}
+
+.folder-container-node .container-label {
+  color: #1e40af;
+}
+
+.folder-container-node .container-expander {
+  color: #2563eb;
+}
+
+.file-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 4px 1px 7px;
+  border-radius: 999px;
+  border: 1px solid #93c5fd;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 9.5px;
+  font-weight: 700;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-filter-clear {
+  border: none;
+  background: transparent;
+  color: #1d4ed8;
+  cursor: pointer;
+  font-size: 9px;
+  padding: 0 2px;
+  line-height: 1;
+}
+
+.progress-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-left: 6px;
+  border-left: 1px solid #e2e8f0;
+}
+
+.progress-text {
+  color: #15803d;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.reset-progress-button {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 9.2px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.reset-progress-button:hover:not(:disabled) {
+  border-color: #94a3b8;
+  color: #1e293b;
+}
+
+.reset-progress-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.loading-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  background: #eff6ff;
+  color: #1e40af;
+  border-bottom: 1px solid #bfdbfe;
+  font-size: 11px;
+  flex-shrink: 0;
+  z-index: 19;
+}
+
+.loading-banner-spinner {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid #bfdbfe;
+  border-top-color: #2563eb;
+  animation: leanmaps-spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes leanmaps-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.inspector-action.understood-action.is-active {
+  background: #dcfce7;
+  border-color: #86efac;
+  color: #15803d;
+}
+
+.file-declaration-chip {
+  border-radius: 8px;
+}

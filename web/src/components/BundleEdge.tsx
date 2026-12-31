@@ -34,7 +34,8 @@ export function BundleEdge({
   const color = EDGE_COLORS[projected.kind];
   const baseWidth = 1.5 + Math.min(3.2, Math.log2(Math.max(1, projected.count)) * 0.95);
   const width = highlighted ? baseWidth + 0.9 : baseWidth;
-  const isClusterEdge = projected.sourceIsCluster || projected.targetIsCluster;
+  const isClusterEdge =
+    projected.sourceIsCluster || projected.targetIsCluster || projected.isFileEdge === true;
   const showBadge = projected.count > 1 || isClusterEdge;
   const strokeDasharray = projected.kind === "type" ? "7 5" : undefined;
   const directionLabel =
