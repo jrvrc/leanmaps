@@ -161,10 +161,11 @@ private partial def visit (env : Environment) (projectModules : NameSet)
       let newEdges :=
         (tDeps.map fun d => { fromName := name, toName := d, kind := "type" : RawEdge }) ++
         (pDeps.map fun d => { fromName := name, toName := d, kind := "proof" : RawEdge })
+      let edges := newEdges.foldl (init := st.edges) fun acc e => acc.push e
       let st := {
         st with
         nodes := st.nodes.push node
-        edges := st.edges ++ newEdges
+        edges := edges
       }
       let allDeps := tDeps ++ pDeps
       allDeps.foldl (fun st d =>
@@ -184,9 +185,7 @@ def buildRawGraph (env : Environment) (projectModules : Array Name)
     let final := visit env projectSet moduleFiles target target {}
     let nodes := final.nodes.qsort fun a b =>
       a.name.toString < b.name.toString
-    let edges := final.edges.foldl (init := #[]) fun acc e =>
-      if acc.contains e then acc else acc.push e
-    let edges := edges.qsort fun a b =>
+    let sortedEdges := final.edges.qsort fun a b =>
       let ka := a.fromName.toString
       let kb := b.fromName.toString
       if ka != kb then ka < kb
@@ -195,6 +194,10 @@ def buildRawGraph (env : Environment) (projectModules : Array Name)
         let tb := b.toName.toString
         if ta != tb then ta < tb
         else a.kind < b.kind
+    let edges := sortedEdges.foldl (init := #[]) fun acc e =>
+      match acc.back? with
+      | some prev => if prev == e then acc else acc.push e
+      | none => acc.push e
     pure { target := target, nodes := nodes, edges := edges }
 
 private def normalizeStatement (s : String) : String :=

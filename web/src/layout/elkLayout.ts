@@ -12,7 +12,7 @@ const ROOT_ID = "__leanmaps_root__";
 const ROOT_LAYOUT_OPTIONS: Record<string, string> = {
   "elk.algorithm": "layered",
   "elk.direction": "RIGHT",
-  "elk.hierarchyHandling": "INCLUDE_CHILDREN",
+  "elk.hierarchyHandling": "SEPARATE_CHILDREN",
   "elk.edgeRouting": "ORTHOGONAL",
   "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
   "elk.layered.crossingMinimization.strategy": "LAYER_SWEEP",
@@ -22,7 +22,7 @@ const ROOT_LAYOUT_OPTIONS: Record<string, string> = {
   "elk.spacing.edgeNode": "28",
   "elk.spacing.edgeEdge": "16",
   "elk.padding": "[top=24,left=24,bottom=24,right=24]",
-  "elk.separateConnectedComponents": "true",
+  "elk.separateConnectedComponents": "false",
   "elk.spacing.componentComponent": "60",
   "elk.randomSeed": "1",
 };

@@ -11,7 +11,7 @@ structure CliArgs where
   out?        : Option System.FilePath
   withSteps   : Bool
 
-def version : String := "0.1.0"
+def version : String := "0.2.0"
 
 def usage : String :=
   "usage: leanmaps <project-root> <TheoremName> [--out <file>] [--with-steps|--no-steps]\n       leanmaps --version"
@@ -52,7 +52,7 @@ private partial def collectModules (root : System.FilePath) :
     let mut result := #[]
     for entry in entries do
       let fname := entry.fileName
-      if fname == ".lake" || fname == ".git" || fname == "node_modules" then
+      if fname.startsWith "." || fname == "node_modules" then
         continue
       let p := entry.path
       if ← p.isDir then
@@ -82,11 +82,31 @@ private def readToolchain (root : System.FilePath) : IO String := do
   else
     return s!"leanprover/lean4:v{Lean.versionString}"
 
+/-- Collect build library directories of dependencies vendored under
+`.lake/packages/*`. These are only added to the Lean search path so imported
+package modules resolve; their sources are never walked or elaborated as
+project modules. -/
+private partial def collectPackageLibDirs (root : System.FilePath) :
+    IO (Array System.FilePath) := do
+  let packagesDir := root / ".lake" / "packages"
+  if !(← packagesDir.pathExists) then
+    return #[]
+  let entries ← packagesDir.readDir
+  let mut dirs := #[]
+  for entry in entries do
+    let p := entry.path
+    if ← p.isDir then
+      let libDir := p / ".lake" / "build" / "lib" / "lean"
+      if ← libDir.pathExists then
+        dirs := dirs.push libDir
+  return dirs.qsort fun a b => a.toString < b.toString
+
 private unsafe def loadEnvironment (root : System.FilePath)
     (moduleNames : Array Name) : IO Environment := do
   let libDir := root / ".lake" / "build" / "lib" / "lean"
+  let packageLibDirs ← collectPackageLibDirs root
   let sysroot ← Lean.findSysroot
-  Lean.initSearchPath sysroot [libDir]
+  Lean.initSearchPath sysroot (libDir :: packageLibDirs.toList)
   Lean.enableInitializersExecution
   let imports := moduleNames.map fun m => ({ module := m : Import })
   Lean.importModules imports {} (leakEnv := true) (loadExts := true) (level := .private)

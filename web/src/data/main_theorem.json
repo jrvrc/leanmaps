@@ -1761,7 +1761,7 @@
   {"statement":
    "{motive : Nat → Sort u} → motive 0 → ((n : Nat) → motive n → motive (n + 1)) → (t : Nat) → motive t",
    "source": null,
-   "role": "external",
+   "role": "plumbing",
    "prominenceBreakdown":
    {"subtreeScore": 23,
     "statementComplexity": 28,
@@ -1772,12 +1772,12 @@
     "dominatorSubtreeSize": 1,
     "compressionRatio": 0},
    "prominence": 56,
-   "plumbingReason": null,
+   "plumbingReason": "compiler-generated auxiliary recursor",
    "nonStandardAxioms": [],
    "name": "Nat.recAux",
    "module": "Init.Data.Nat.Basic",
    "isProjectLocal": false,
-   "isPlumbing": false,
+   "isPlumbing": true,
    "isLandmark": false,
    "id": "Nat.recAux",
    "hasSorry": false,
@@ -2029,7 +2029,7 @@
  "meta":
  {"transitiveEdgeCount": 7,
   "toolchain": "leanprover/lean4:v4.37.1",
-  "plumbingCount": 14,
+  "plumbingCount": 15,
   "nodeCount": 57,
   "modules": ["Fixture"],
   "leanVersion": "4.37.1",

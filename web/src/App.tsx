@@ -49,6 +49,13 @@ export default function App() {
   const [traceMode, setTraceMode] = useState(false);
   const [traceSelection, setTraceSelection] = useState<string[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [workspaceRoot, setWorkspaceRoot] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem("leanmaps.workspaceRoot") ?? "";
+    } catch {
+      return "";
+    }
+  });
   const canvasRef = useRef<GraphCanvasHandle | null>(null);
 
   const projected = useMemo(
@@ -209,6 +216,19 @@ export default function App() {
     setSelectedId(id);
   }, []);
 
+  const handleWorkspaceRootChange = useCallback((value: string) => {
+    setWorkspaceRoot(value);
+    try {
+      if (value.trim().length === 0) {
+        window.localStorage.removeItem("leanmaps.workspaceRoot");
+      } else {
+        window.localStorage.setItem("leanmaps.workspaceRoot", value);
+      }
+    } catch {
+      // Local storage is optional; the input still works for this session.
+    }
+  }, []);
+
   return (
     <div className="app">
       <Toolbar
@@ -235,6 +255,7 @@ export default function App() {
         inspectorOpen={inspectorOpen}
         onInspectorToggle={() => setInspectorOpen((open) => !open)}
         onOpenFile={(file) => void handleOpenFile(file)}
+        onNavigate={handleNavigate}
       />
       {errorMessage ? (
         <div className="error-banner" role="alert">
@@ -274,6 +295,8 @@ export default function App() {
             onNavigate={handleNavigate}
             onClose={() => setInspectorOpen(false)}
             onTraceFrom={handleTraceFromInspector}
+            workspaceRoot={workspaceRoot}
+            onWorkspaceRootChange={handleWorkspaceRootChange}
           />
         ) : null}
       </div>

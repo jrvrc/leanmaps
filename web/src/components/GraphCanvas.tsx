@@ -140,6 +140,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   const { zoom } = useViewport();
   const nodesInitialized = useNodesInitialized();
   const [laidOut, setLaidOut] = useState<LaidOutState | null>(null);
+  const [showSlowLayout, setShowSlowLayout] = useState(false);
   const requestIdRef = useRef(0);
   const pendingAnchorRef = useRef<PendingAnchor | null>(null);
   const lastFitResetKeyRef = useRef<string | null>(null);
@@ -152,16 +153,31 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   useEffect(() => {
     let cancelled = false;
     const requestId = ++requestIdRef.current;
+    setShowSlowLayout(false);
+    // Non-blocking feedback: keep the previous layout interactive and only
+    // surface a lightweight "Laying out…" pill if ELK takes a noticeable beat.
+    const slowTimer = window.setTimeout(() => {
+      if (!cancelled && requestId === requestIdRef.current) {
+        setShowSlowLayout(true);
+      }
+    }, 150);
     layoutProjectedGraph(projected)
       .then((layout) => {
         if (cancelled || requestId !== requestIdRef.current) return;
+        window.clearTimeout(slowTimer);
         setLaidOut({ projected, layout, resetKey });
+        setShowSlowLayout(false);
       })
       .catch((error: unknown) => {
-        if (!cancelled) console.error("leanmaps layout failed", error);
+        if (!cancelled && requestId === requestIdRef.current) {
+          window.clearTimeout(slowTimer);
+          setShowSlowLayout(false);
+          console.error("leanmaps layout failed", error);
+        }
       });
     return () => {
       cancelled = true;
+      window.clearTimeout(slowTimer);
     };
   }, [projected, resetKey]);
 
@@ -461,8 +477,10 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      {!laidOut ? (
-        <div className="canvas-loading">Computing deterministic ELK layout…</div>
+      {showSlowLayout ? (
+        <div className="layout-indicator" role="status" aria-live="polite">
+          Laying out…
+        </div>
       ) : null}
       {isDraggingOver ? (
         <div className="drop-overlay" aria-hidden="true">

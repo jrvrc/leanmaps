@@ -40,17 +40,27 @@ private def bookkeepingReason (name : Name) : Option String :=
     some s!"equality chaining wrapper ({n})"
   else if n == "Eq.refl" then
     some "equality reflexivity wrapper (Eq.refl)"
-  else if n == "congrArg" || n == "congrFun" || n == "congr" then
+  else if n == "congrArg" || n == "congrArg'" || n == "congrFun" ||
+      n == "congrFun'" || n == "congr" then
     some s!"congruence wrapper ({n})"
   else if n == "id" then
     some "identity wrapper (id)"
   else if n == "rfl" then
     some "reflexivity wrapper (rfl)"
+  else if n == "eq_self" || n == "of_eq_true" then
+    some s!"core simp equality lemma ({n})"
+  else if (lastNameComponent name).startsWith "_simp_" then
+    some "simp-generated auxiliary theorem"
+  else if n == "Nat.recAux" then
+    some "compiler-generated auxiliary recursor"
   else if n == "Lean.Name" || n.startsWith "Lean.Name." then
     some "Lean name bookkeeping"
-  else if n.startsWith "Lean.Elab.Tactic." || n.startsWith "Lean.Meta.Tactic." ||
-      n.startsWith "Lean.Tactic." then
-    some "core tactic machinery"
+  else if n.startsWith "Lean.Omega." then
+    some "core omega tactic machinery"
+  else if n.startsWith "Lean.Elab." || n.startsWith "Lean.Meta." ||
+      n.startsWith "Lean.Parser." || n.startsWith "Lean.Macro." ||
+      n.startsWith "Lean.Syntax." || n.startsWith "Lean.Tactic." then
+    some "core Lean elaboration/tactic machinery"
   else
     none
 

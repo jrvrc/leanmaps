@@ -4,7 +4,7 @@ A deterministic, zero-LLM "Google Maps" visualizer for Lean 4 proofs.
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Lean 4.37.1](https://img.shields.io/badge/Lean-4.37.1-8b5cf6.svg)](examples/lean-toolchain)
-[![Release: v0.1.0 preview](https://img.shields.io/badge/Release-v0.1.0%20preview-orange.svg)](#current-scope--roadmap)
+[![Release: v0.2.0](https://img.shields.io/badge/Release-v0.2.0-brightgreen.svg)](#current-scope--roadmap)
 
 ![leanmaps animated walkthrough — expanding chapters, semantic zoom, inspector and trace mode](docs/assets/demo.gif)
 
@@ -20,6 +20,14 @@ A deterministic, zero-LLM "Google Maps" visualizer for Lean 4 proofs.
 - **Deterministic prominence, plumbing folding, and transitive reduction**: scores, plumbing classification, and redundant proof edges are computed reproducibly from the graph; transitive edges are marked, not deleted, and `sorry` / non-standard axioms are never hidden as plumbing.
 - **Trace / Directions mode**: click one node for upstream/downstream dependency cones, or two nodes for a shortest dependency path with a compact Directions bar.
 - **Deterministic node comprehension**: role summaries, canonical Given/Proves signature splits, source snippets, and before/after proof-state diffs are derived from source and Lean `InfoTree` data — no generated prose.
+
+## What's new in v0.2.0
+
+- **Deterministic secondary grouping for wide diamond proofs**: large clusters split wide sibling sets into stable module/namespace sub-chapters while preserving exact boundary unions and warning flags. On the bundled `Sqrt2.irrational_sqrt_two` map, max direct children drop from **117 → 10**; on the 198-declaration stress benchmark they drop from **205 → 9**, and ELK L1 layout time drops from **166 ms → 8.2 ms**.
+- **Multi-package Lake support**: extractor search paths include compiled `.lake/packages/*` library directories without walking or elaborating dependency sources, so project-local boundaries stay safe.
+- **Expanded plumbing detection**: compressor/simp/omega/elaboration wrappers are folded with concise deterministic reasons while the target, `sorry`/`sorryAx`, and axioms remain protected.
+- **Large-map navigation**: the toolbar **Find** control focuses visible declarations and chapters without re-running layout.
+- **Optional local source links**: provide a workspace root in the inspector to get copyable source locations and `vscode://file/...` links; no local paths are ever written into graph JSON.
 
 ## How it compares
 
@@ -88,7 +96,7 @@ lake exe leanmaps --version
 - `<project-root>`: a built Lake project directory containing `.olean` outputs under `.lake/build/lib/lean` (run `lake build` there first). The extractor reads the project's `lean-toolchain` and emits project-local modules plus external core/library nodes.
 - `--out <file>`: write canonical pretty JSON to a file (stdout otherwise).
 - `--with-steps` / `--no-steps`: L3 `InfoTree` step extraction is **on by default** when source files are available. `--no-steps` produces a clean declaration-only schema-valid graph; failed per-file elaboration falls back gracefully instead of aborting declaration extraction.
-- `--version`: prints `leanmaps 0.1.0`.
+- `--version`: prints `leanmaps 0.2.0`.
 
 ### Viewer
 
@@ -96,9 +104,10 @@ lake exe leanmaps --version
 - **Layer**: `Proof`, `Statement`, or `Both`, separating proof/value edges from type/statement edges.
 - **Filters**: `Plumbing` (deterministically folded boilerplate; click the canvas chip to reveal), `Transitive` (show marked redundant proof edges), `External` (core/Std/Mathlib nodes), and `L3 Steps` (internal `have`/`let`/induction/cases/match/calc/branch/tactic steps).
 - **Semantic zoom**: `L0 Landmarks` (minimal badges), `L1 Chapters` (compact cards), and `L2 Detail` (full cards with Lean statement previews); L3 steps appear as dashed cards inside their owning declaration's cluster when enabled.
-- **Chapters**: double-click or use **Expand/Collapse** to toggle dominator-tree clusters; **Expand all** / **Collapse to L1** / **Fit** provide quick navigation without shuffling sibling context.
+- **Chapters**: double-click or use **Expand/Collapse** to toggle dominator-tree clusters; **Expand all** / **Collapse to L1** / **Fit** provide quick navigation without shuffling sibling context. Wide chapters use deterministic secondary group chapters for readable L1 overviews.
+- **Find**: quickly focus a visible declaration or chapter from the toolbar.
 - **Trace / Directions**: turn on `Trace` (or Shift-click anytime) to highlight one node's dependency cones, or click two nodes for the shortest directed path.
-- **Inspector**: role summary, canonical `Given` / `Proves` signature split, raw statement, definition/source excerpt, clickable L3 proof-step chips, before/after proof-state diff for selected steps, deterministic prominence breakdown, chapter metadata/members, and clickable incoming/outgoing edge chips.
+- **Inspector**: role summary, canonical `Given` / `Proves` signature split, raw statement, definition/source excerpt, clickable L3 proof-step chips, before/after proof-state diff for selected steps, deterministic prominence breakdown, chapter metadata/members, clickable incoming/outgoing edge chips, and optional local source-path copy / VS Code links when a workspace root is supplied.
 - **Schema compatibility**: accepts v1.1.0 and v1.2.0 declaration-only graphs as well as current v1.3.0 graphs with L3 step data.
 
 ## Determinism & guarantees
@@ -109,9 +118,9 @@ lake exe leanmaps --version
 - **Protected warnings**: `sorry` / `sorryAx` and non-standard axioms are never classified as plumbing or hidden by default; they propagate onto containing clusters and remain visible in the viewer.
 - **Schema is the single contract**: `schema/graph.schema.json`, the Lean serializer (`extractor/LeanMaps/Types.lean`, `Json.lean`), and TypeScript types (`web/src/types.ts`) are updated together (schema version `1.3.0`).
 
-## Current scope & Roadmap (v0.1.0)
+## Current scope & Roadmap (v0.2.0)
 
-**Current v0.1.0 scope**
+**Current v0.2.0 scope**
 
 - Focused on standalone Lean 4 projects on the pinned `v4.37.1` toolchain. The bundled example and fixtures have **no external dependencies** (no Mathlib).
 - L3 extraction uses Lean's frontend/`InfoTree` and deterministic step heuristics (`have`, `let`, `induction`, `cases`, `match`, `calc`, branches, major tactics). It records before/after proof-state snapshots and diffs per step; it is not a full tactic replay or kernel proof log, and automation-heavy proofs may group steps coarsely.
@@ -119,6 +128,7 @@ lake exe leanmaps --version
 
 **Roadmap**
 
+- **v0.3.0**: deduplicate cluster boundary edge lists / compute boundaries on demand to shrink JSON size and peak RSS for Mathlib-scale proofs, and add Mathlib-scale benchmark targets.
 - Mathlib-scale and multi-module project testing, performance tuning, and toolchain-version coverage.
 - Richer deterministic tactic/automation explanations and nested step structure.
 - Cross-revision proof diffing and additional semantic zoom refinements.

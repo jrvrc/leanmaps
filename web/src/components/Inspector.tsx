@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   findContainerById,
   findNodeById,
@@ -17,6 +18,8 @@ interface InspectorProps {
   onNavigate: (id: string) => void;
   onClose?: () => void;
   onTraceFrom?: (id: string) => void;
+  workspaceRoot: string;
+  onWorkspaceRootChange: (value: string) => void;
 }
 
 function labelFor(projected: ProjectedGraph, id: string): string {
@@ -146,6 +149,61 @@ function nodeSource(node: GraphNode): string {
   return `${s.file}:${s.startLine}:${s.startColumn}`;
 }
 
+function joinWorkspacePath(root: string, file: string): string {
+  const normalizedFile = file.replace(/\\/g, "/");
+  const isAbsolute = normalizedFile.startsWith("/") || /^[A-Za-z]:\//.test(normalizedFile);
+  if (isAbsolute) return normalizedFile;
+  const cleanRoot = root.trim().replace(/[\\/]+$/g, "");
+  const cleanFile = normalizedFile.replace(/^\.?\/+/g, "");
+  return `${cleanRoot}/${cleanFile}`;
+}
+
+function SourceLocationActions({
+  node,
+  workspaceRoot,
+}: {
+  node: GraphNode;
+  workspaceRoot: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  if (!node.source || workspaceRoot.trim().length === 0) return null;
+  const path = joinWorkspacePath(workspaceRoot, node.source.file);
+  const line = node.source.startLine;
+  const column = node.source.startColumn + 1;
+  const location = `${path}:${line}:${column}`;
+  const vsCodePath = path.startsWith("/") ? path.slice(1) : path;
+  const vsCodeHref = `vscode://file/${encodeURI(vsCodePath)}:${line}:${column}`;
+  const handleCopy = () => {
+    const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+    if (clipboard?.writeText) {
+      void clipboard
+        .writeText(location)
+        .then(() => setCopied(true))
+        .catch(() => setCopied(false));
+    } else {
+      setCopied(true);
+    }
+  };
+  return (
+    <section className="inspector-section source-location-actions">
+      <h3 className="inspector-heading">Local source link</h3>
+      <div className="source-location-row">
+        <code className="source-location-path" title={location}>
+          {location}
+        </code>
+      </div>
+      <div className="source-location-buttons">
+        <button type="button" className="inspector-action" onClick={handleCopy}>
+          {copied ? "Copied path" : "Copy path"}
+        </button>
+        <a className="inspector-action" href={vsCodeHref}>
+          Open in VS Code
+        </a>
+      </div>
+    </section>
+  );
+}
+
 function SignatureSection({
   node,
   signature,
@@ -266,6 +324,7 @@ function DeclarationInspector({
   selectedId,
   onNavigate,
   onTraceFrom,
+  workspaceRoot,
 }: {
   graph: Graph;
   node: GraphNode;
@@ -273,6 +332,7 @@ function DeclarationInspector({
   selectedId: string;
   onNavigate: (id: string) => void;
   onTraceFrom?: (id: string) => void;
+  workspaceRoot: string;
 }) {
   const outgoing = projected.edges.filter((edge) => edge.from === selectedId);
   const incoming = projected.edges.filter((edge) => edge.to === selectedId);
@@ -386,6 +446,8 @@ function DeclarationInspector({
         </dl>
       </section>
 
+      <SourceLocationActions key={node.id} node={node} workspaceRoot={workspaceRoot} />
+
       {node.plumbingReason ? (
         <section className="inspector-section">
           <h3 className="inspector-heading">Plumbing reason</h3>
@@ -455,10 +517,12 @@ function StepInspector({
   graph,
   node,
   onNavigate,
+  workspaceRoot,
 }: {
   graph: Graph;
   node: GraphNode;
   onNavigate: (id: string) => void;
+  workspaceRoot: string;
 }) {
   const parent = node.parentDecl
     ? graph.nodes.find((candidate) => candidate.id === node.parentDecl) ?? null
@@ -532,6 +596,8 @@ function StepInspector({
           ) : null}
         </dl>
       </section>
+
+      <SourceLocationActions key={node.id} node={node} workspaceRoot={workspaceRoot} />
 
       {parent || siblings.length > 0 ? (
         <section className="inspector-section">
@@ -679,6 +745,8 @@ export function Inspector({
   onNavigate,
   onClose,
   onTraceFrom,
+  workspaceRoot,
+  onWorkspaceRootChange,
 }: InspectorProps) {
   const selectedNode = selectedId ? findNodeById(projected, selectedId) : undefined;
   const selectedContainer =
@@ -687,7 +755,12 @@ export function Inspector({
   let content;
   if (selectedNode?.kind === "declaration" && selectedNode.isStep) {
     content = (
-      <StepInspector graph={graph} node={selectedNode.node} onNavigate={onNavigate} />
+      <StepInspector
+        graph={graph}
+        node={selectedNode.node}
+        onNavigate={onNavigate}
+        workspaceRoot={workspaceRoot}
+      />
     );
   } else if (selectedNode?.kind === "declaration") {
     content = (
@@ -698,6 +771,7 @@ export function Inspector({
         selectedId={selectedNode.id}
         onNavigate={onNavigate}
         onTraceFrom={onTraceFrom}
+        workspaceRoot={workspaceRoot}
       />
     );
   } else if (selectedNode?.kind === "cluster-summary") {
@@ -738,6 +812,20 @@ export function Inspector({
 
   return (
     <aside className="inspector" aria-label="Inspector panel">
+      <details className="inspector-workspace">
+        <summary>Workspace root (optional)</summary>
+        <label className="section-hint" htmlFor="workspace-root-input">
+          Local folder for copy path / VS Code links. Never written into graph JSON.
+        </label>
+        <input
+          id="workspace-root-input"
+          className="workspace-root-input"
+          value={workspaceRoot}
+          placeholder="/path/to/project"
+          spellCheck={false}
+          onChange={(event) => onWorkspaceRootChange(event.target.value)}
+        />
+      </details>
       {onClose ? (
         <button
           type="button"

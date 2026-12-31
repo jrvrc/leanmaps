@@ -1,4 +1,4 @@
-import { useRef, type ChangeEvent } from "react";
+import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import type { LayerMode, ProjectedGraph } from "../graph/projection";
 
 export interface GraphOption {
@@ -30,6 +30,7 @@ interface ToolbarProps {
   inspectorOpen: boolean;
   onInspectorToggle: () => void;
   onOpenFile: (file: File) => void;
+  onNavigate: (id: string) => void;
 }
 
 const LAYERS: { value: LayerMode; label: string; hint: string }[] = [
@@ -62,9 +63,39 @@ export function Toolbar({
   inspectorOpen,
   onInspectorToggle,
   onOpenFile,
+  onNavigate,
 }: ToolbarProps) {
   const { stats, warnings } = projected;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [query, setQuery] = useState("");
+
+  const focusTargets = useMemo(() => {
+    const targets: Array<{ id: string; label: string }> = [];
+    for (const node of projected.nodes) {
+      const label =
+        node.kind === "declaration" ? node.node.name : `chapter ${node.label}`;
+      targets.push({ id: node.id, label });
+    }
+    return targets.sort((a, b) =>
+      a.label < b.label ? -1 : a.label > b.label ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+    );
+  }, [projected]);
+
+  const handleFocusSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const needle = query.trim().toLowerCase();
+    if (!needle) return;
+    const exact = focusTargets.find(
+      (target) => target.label.toLowerCase() === needle || target.id.toLowerCase() === needle,
+    );
+    const prefix = focusTargets.find((target) => target.label.toLowerCase().startsWith(needle));
+    const includes = focusTargets.find((target) => target.label.toLowerCase().includes(needle));
+    const match = exact ?? prefix ?? includes;
+    if (match) {
+      onNavigate(match.id);
+      setQuery("");
+    }
+  };
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -100,6 +131,31 @@ export function Toolbar({
             </option>
           ))}
         </select>
+      </div>
+
+      <div className="toolbar-group toolbar-search">
+        <label className="control-label" htmlFor="focus-search">
+          Find
+        </label>
+        <form className="focus-search-form" onSubmit={handleFocusSearch}>
+          <input
+            id="focus-search"
+            className="focus-search-input"
+            list="focus-search-targets"
+            value={query}
+            placeholder="Declaration or chapter…"
+            spellCheck={false}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <datalist id="focus-search-targets">
+            {focusTargets.slice(0, 500).map((target) => (
+              <option key={`${target.id}:${target.label}`} value={target.label} />
+            ))}
+          </datalist>
+          <button type="submit" className="action-button" title="Focus the first matching visible item">
+            Go
+          </button>
+        </form>
       </div>
 
       <div className="toolbar-group">

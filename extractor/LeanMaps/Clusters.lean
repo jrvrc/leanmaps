@@ -9,6 +9,21 @@ namespace LeanMaps.Clusters
 private abbrev BoolMap := Std.TreeMap String Bool
 private abbrev StringArrayMap := Std.TreeMap String (Array String)
 private abbrev OptionStringMap := Std.TreeMap String (Option String)
+private abbrev ClusterMap := Std.TreeMap String Cluster
+
+/--
+Maximum number of direct child items (nodes or child clusters) a chapter
+cluster may expose before a deterministic secondary grouping pass splits its
+siblings into sub-chapters. Small proofs stay flat.
+-/
+def maxDirectChildren : Nat := 10
+
+/--
+Clusters below this member count are considered tiny proofs and stay flat even
+if they expose many sibling nodes, preserving the original compact fixture
+chapter tree.
+-/
+def minMembersForGrouping : Nat := 64
 
 private def clusterId (rootId : String) : String :=
   "cluster:" ++ rootId
@@ -22,11 +37,6 @@ private partial def nearestClusterAncestor (di : Dominators.Info)
       some parent
     else
       nearestClusterAncestor di rootSet parent
-
-private partial def clusterDepth (parents : OptionStringMap) (id : String) : Nat :=
-  match parents.get? id with
-  | some (some parent) => 1 + clusterDepth parents parent
-  | _ => 0
 
 private def sortBoundary (xs : Array BoundaryEdge) : Array BoundaryEdge :=
   xs.qsort fun a b =>
@@ -61,19 +71,286 @@ private def nodeMemberFlags (nodeMap : Std.TreeMap String Node)
       let axiomHere := n.nonStandardAxioms.size > 0
       (sorryFlag || sorryHere, axiomFlag || axiomHere)
 
-/--
-Build deterministic dominator-tree chapter clusters. A cluster is created for
-every proof-reachable node whose dominator subtree contains at least two nodes.
-Its members are exactly the nodes it dominates; singleton nodes remain L2
-individual nodes. Coverage flags are derived from members, so they propagate
-to every ancestor cluster automatically.
--/
 private def sortedMembers (xs : Array String) : Array String :=
   xs.qsort (fun a b => a < b) |>.foldl (init := #[]) fun acc x =>
     match acc.back? with
     | some last => if last == x then acc else acc.push x
     | none => acc.push x
 
+/-! ### Deterministic secondary grouping over flat sibling sets -/
+
+private inductive GroupTree where
+  | leafNode (id : String)
+  | leafCluster (clusterId : String)
+  | group (key : String) (label : String) (children : Array GroupTree)
+
+private structure GItem where
+  id   : String
+  path : List String
+  tree : GroupTree
+
+private def joinPath (segments : List String) : String :=
+  String.intercalate "." segments
+
+private def nameSegments (name : String) : List String :=
+  (name.splitOn ".").filter fun s => !s.isEmpty
+
+private def takeSegs : Nat → List String → List String
+  | 0, _ => []
+  | _ + 1, [] => []
+  | n + 1, x :: xs => x :: takeSegs n xs
+
+private def dropSegs : Nat → List String → List String
+  | 0, xs => xs
+  | _ + 1, [] => []
+  | n + 1, _ :: xs => dropSegs n xs
+
+private def dropLastSeg (xs : List String) : List String :=
+  match xs.reverse with
+  | [] => []
+  | _ :: rest => rest.reverse
+
+/-- Deterministic module/namespace path used for secondary chapter labels. -/
+private def nodePath (n : Node) : List String :=
+  if n.role == "step" then
+    let modSegs := nameSegments n.module
+    if modSegs.isEmpty then dropLastSeg (nameSegments n.name) else modSegs
+  else
+    let modSegs := nameSegments n.module
+    let nameSegs := nameSegments n.name
+    if modSegs.isEmpty then
+      dropLastSeg nameSegs
+    else if n.isProjectLocal then
+      let extra :=
+        if takeSegs modSegs.length nameSegs == modSegs then
+          dropLastSeg (dropSegs modSegs.length nameSegs)
+        else
+          []
+      modSegs ++ extra
+    else
+      modSegs
+
+private def commonPrefix (paths : List (List String)) : List String :=
+  match paths with
+  | [] => []
+  | first :: rest =>
+    let rec go (acc : List String) (cur : List String) : List String :=
+      match cur with
+      | [] => acc.reverse
+      | seg :: segs =>
+        if rest.all (fun p =>
+            match p with
+            | s :: _ => s == seg
+            | [] => false) then
+          go (seg :: acc) segs
+        else
+          acc.reverse
+    go [] first
+
+private partial def stripPrefix (pre : List String) (xs : List String) : List String :=
+  match pre, xs with
+  | [], _ => xs
+  | _, [] => []
+  | p :: ps, x :: rest => if p == x then stripPrefix ps rest else xs
+
+private def arraySlice {α : Type} (xs : Array α) (start stop : Nat) : Array α :=
+  ((List.range (stop - start)).filterMap (fun off => xs[start + off]?)).toArray
+
+private def powNat (base exp : Nat) : Nat :=
+  match exp with
+  | 0 => 1
+  | n + 1 => powNat base n * base
+
+private partial def buildChunkTree (items : Array GItem) (baseLabel : String)
+    (partChain : String) (maxFanout : Nat) : Array GroupTree := Id.run do
+  let sorted := items.qsort fun a b =>
+    let pa := joinPath a.path
+    let pb := joinPath b.path
+    if pa != pb then pa < pb else a.id < b.id
+  let n := sorted.size
+  if n <= maxFanout then
+    return sorted.map (·.tree)
+  let mut level := 1
+  while powNat maxFanout (level + 1) < n do
+    level := level + 1
+  let childCapacity := powNat maxFanout level
+  let chunkCount := (n + childCapacity - 1) / childCapacity
+  let chunkSize := (n + chunkCount - 1) / chunkCount
+  let mut out : Array GroupTree := #[]
+  for i in [:chunkCount] do
+    let start := i * chunkSize
+    let stop := Nat.min n (start + chunkSize)
+    if start < stop then
+      let chunk := arraySlice sorted start stop
+      let cpre := commonPrefix (chunk.toList.map (·.path))
+      let name := if cpre.isEmpty then baseLabel else joinPath cpre
+      let nextChain :=
+        if partChain.isEmpty then s!"{i + 1}/{chunkCount}"
+        else s!"{partChain}.{i + 1}/{chunkCount}"
+      let label := s!"{name} [{nextChain}]"
+      let children :=
+        if chunk.size <= maxFanout then
+          chunk.map (·.tree)
+        else
+          buildChunkTree chunk baseLabel nextChain maxFanout
+      out := out.push (GroupTree.group nextChain label children)
+  return out
+
+private partial def groupForest (items : Array GItem) (maxFanout : Nat)
+    (baseLabel : String) : Array GroupTree :=
+  buildChunkTree items baseLabel "" maxFanout
+
+private partial def freshGroupId (cmap : ClusterMap) (base : String)
+    (suffix : Nat) : String :=
+  let id := if suffix == 0 then base else s!"{base}#{suffix}"
+  if cmap.contains id then freshGroupId cmap base (suffix + 1) else id
+
+private def clusterDepths (cmap : ClusterMap) (fuel : Nat) (id : String) : Nat :=
+  match fuel with
+  | 0 => 0
+  | n + 1 =>
+    match cmap.get? id with
+    | none => 0
+    | some c =>
+      match c.parentClusterId with
+      | none => 0
+      | some parentId => 1 + clusterDepths cmap n parentId
+
+private structure EmitResult where
+  cmap          : ClusterMap
+  childClusters : Array String
+  directNodes   : Array String
+deriving Inhabited
+
+private partial def emitTrees (g : Graph) (nodeMap : Std.TreeMap String Node)
+    (parentId : String) (trees : List GroupTree) (cmap : ClusterMap)
+    (childClusters : Array String) (directNodes : Array String) : EmitResult :=
+  match trees with
+  | [] => { cmap := cmap, childClusters := childClusters, directNodes := directNodes }
+  | tree :: rest =>
+    match tree with
+    | .leafNode id =>
+      emitTrees g nodeMap parentId rest cmap childClusters (directNodes.push id)
+    | .leafCluster cid =>
+      let cmap := match cmap.get? cid with
+        | some c => cmap.insert cid { c with parentClusterId := some parentId }
+        | none => cmap
+      emitTrees g nodeMap parentId rest cmap (childClusters.push cid) directNodes
+    | .group key label children =>
+      let baseId := s!"{parentId}#group:{key}"
+      let groupId := freshGroupId cmap baseId 0
+      let sub := emitTrees g nodeMap groupId children.toList cmap #[] #[]
+      let childMemberIds := sub.childClusters.foldl (init := #[]) fun acc cid =>
+        match sub.cmap.get? cid with
+        | some c => acc ++ c.memberIds
+        | none => acc
+      let members := sortedMembers (sub.directNodes ++ childMemberIds)
+      let rootId :=
+        match sub.directNodes[0]? with
+        | some id => id
+        | none =>
+          match sub.childClusters[0]? with
+          | some childCid =>
+            match sub.cmap.get? childCid with
+            | some child => child.rootId
+            | none => members[0]?.getD parentId
+          | none => members[0]?.getD parentId
+      let childIds := sortedMembers sub.childClusters
+      let cluster : Cluster := {
+        id := groupId
+        label := label
+        rootId := rootId
+        parentClusterId := some parentId
+        depth := 0
+        memberIds := members
+        childClusterIds := childIds
+        boundaryEdges := #[]
+        containsSorry := false
+        containsNonStandardAxiom := false
+      }
+      let cmap := sub.cmap.insert groupId cluster
+      emitTrees g nodeMap parentId rest cmap (childClusters.push groupId) directNodes
+
+/--
+Process a base dominator cluster after its child clusters, inserting
+deterministic secondary group chapters whenever its direct children exceed
+`maxDirectChildren`. The cluster root node always stays a direct member so the
+owning declaration remains the visible chapter anchor; other siblings (including
+step nodes when needed) are grouped deterministically.
+-/
+private partial def processCluster (g : Graph) (nodeMap : Std.TreeMap String Node)
+    (baseChildMap : StringArrayMap) (directNodesMap : StringArrayMap)
+    (cid : String) (cmap : ClusterMap) : ClusterMap :=
+  let baseChildIds := baseChildMap.get? cid |>.getD #[]
+  let cmap := baseChildIds.foldl (init := cmap) fun m childCid =>
+    processCluster g nodeMap baseChildMap directNodesMap childCid m
+  match cmap.get? cid with
+  | none => cmap
+  | some current =>
+    let directNodes := directNodesMap.get? cid |>.getD #[]
+    let protectedNodes := directNodes.filter fun id => id == current.rootId
+    let groupableNodes := directNodes.filter fun id =>
+      !(protectedNodes.contains id)
+    let nodeItems := groupableNodes.map fun id =>
+      let path := match nodeMap.get? id with
+        | some n => nodePath n
+        | none => []
+      { id := id, path := path, tree := GroupTree.leafNode id : GItem }
+    let clusterItems := baseChildIds.map fun childCid =>
+      let path := match cmap.get? childCid with
+        | some c =>
+          match nodeMap.get? c.rootId with
+          | some n => nodePath n
+          | none => []
+        | none => []
+      { id := childCid, path := path, tree := GroupTree.leafCluster childCid : GItem }
+    let groupable := nodeItems ++ clusterItems
+    let totalDirect := protectedNodes.size + groupable.size
+    if totalDirect <= maxDirectChildren || groupable.isEmpty ||
+        (current.parentClusterId.isNone &&
+          current.memberIds.size < minMembersForGrouping) then
+      let cmap := baseChildIds.foldl (init := cmap) fun m childCid =>
+        match m.get? childCid with
+        | some c => m.insert childCid { c with parentClusterId := some cid }
+        | none => m
+      match cmap.get? cid with
+      | none => cmap
+      | some c =>
+        cmap.insert cid {
+          c with
+          parentClusterId := current.parentClusterId
+          childClusterIds := sortedMembers baseChildIds
+        }
+    else
+      let allowed := Nat.max 1 (maxDirectChildren - protectedNodes.size)
+      let topTrees :=
+        if groupable.size <= allowed then
+          groupable.map (·.tree)
+        else if allowed <= 1 then
+          let inner := groupForest groupable maxDirectChildren current.label
+          if inner.size == 1 then inner
+          else #[GroupTree.group "grouped" s!"{current.label} [grouped]" inner]
+        else
+          groupForest groupable allowed current.label
+      let emitted := emitTrees g nodeMap cid topTrees.toList cmap #[] #[]
+      let childIds := sortedMembers emitted.childClusters
+      match emitted.cmap.get? cid with
+      | none => emitted.cmap
+      | some c =>
+        emitted.cmap.insert cid {
+          c with
+          parentClusterId := current.parentClusterId
+          childClusterIds := childIds
+        }
+
+/--
+Build deterministic dominator-tree chapter clusters plus secondary sibling
+groups. A cluster is created for every proof-reachable node whose dominator
+subtree contains at least two nodes. Its members are exactly the nodes it
+dominates (plus owned L3 steps); singleton nodes remain L2 individual nodes.
+Coverage flags and exact crossing-edge boundaries are derived from final
+member sets, so every dominator and secondary cluster stays honest.
+-/
 def build (g : Graph) (di : Dominators.Info) : Array Cluster :=
   let nodeMap := g.nodes.foldl (init := ({} : Std.TreeMap String Node)) fun m n =>
     m.insert n.id n
@@ -101,7 +378,7 @@ def build (g : Graph) (di : Dominators.Info) : Array Cluster :=
     | _ => m
   let children := childrenRaw.foldl (init := ({} : StringArrayMap)) fun acc k xs =>
     acc.insert k (xs.qsort (fun a b => a < b))
-  roots.map fun rootId =>
+  let baseClusters : Array Cluster := roots.map fun rootId =>
     let baseMembers := Dominators.subtreeIds di rootId
     let baseSet := baseMembers.foldl (init := ({} : BoolMap)) fun s id => s.insert id true
     let ownedSteps := g.nodes.filterMap fun n =>
@@ -125,13 +402,39 @@ def build (g : Graph) (di : Dominators.Info) : Array Cluster :=
       label := label
       rootId := rootId
       parentClusterId := (parents.get? rootId |>.join).map clusterId
-      depth := clusterDepth parents rootId
+      depth := 0
       memberIds := members
       childClusterIds := children.get? rootId |>.getD #[]
       boundaryEdges := boundary
       containsSorry := containsSorry
       containsNonStandardAxiom := containsNonStandardAxiom
     }
+  let baseMap : ClusterMap := baseClusters.foldl (init := ({} : ClusterMap)) fun m c =>
+    m.insert c.id c
+  let baseChildMap : StringArrayMap := baseClusters.foldl (init := ({} : StringArrayMap)) fun m c =>
+    m.insert c.id (children.get? c.rootId |>.getD #[])
+  let directNodesMap : StringArrayMap := baseClusters.foldl (init := ({} : StringArrayMap)) fun m c =>
+    let nested := c.childClusterIds.foldl (init := ({} : BoolMap)) fun s childCid =>
+      match baseMap.get? childCid with
+      | some child => child.memberIds.foldl (fun s id => s.insert id true) s
+      | none => s
+    let direct := c.memberIds.filter fun id => !nested.contains id
+    m.insert c.id direct
+  let topRoots := (baseClusters.filter fun c => c.parentClusterId.isNone).map (·.id)
+  let finalMap := topRoots.foldl (init := baseMap) fun m cid =>
+    processCluster g nodeMap baseChildMap directNodesMap cid m
+  let fuel := finalMap.toArray.size + 1
+  let finalized := finalMap.toArray.map fun (id, c) =>
+    let memberSet := c.memberIds.foldl (init := ({} : BoolMap)) fun s mid => s.insert mid true
+    let boundary := buildBoundary g memberSet
+    let (containsSorry, containsNonStandardAxiom) := nodeMemberFlags nodeMap c.memberIds
+    { c with
+      depth := clusterDepths finalMap fuel id
+      childClusterIds := sortedMembers c.childClusterIds
+      boundaryEdges := boundary
+      containsSorry := containsSorry
+      containsNonStandardAxiom := containsNonStandardAxiom }
+  finalized.qsort fun a b => a.id < b.id
 
 def apply (g : Graph) (di : Dominators.Info) : Graph :=
   { g with clusters := build g di }
