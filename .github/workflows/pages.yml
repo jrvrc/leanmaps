@@ -1,0 +1,73 @@
+name: Deploy web viewer to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install web dependencies
+        run: pnpm --dir web install --frozen-lockfile
+
+      - name: Run web tests
+        run: pnpm --dir web test
+
+      # web/vite.config.ts builds with relative asset paths (base: "./") and
+      # resolves the ELK Web Worker relative to its own chunk, so the same
+      # static dist works at /leanmaps/ or any other Pages base/subpath.
+      - name: Build web viewer
+        run: pnpm --dir web build
+
+      - name: Verify static artifact
+        run: |
+          test -f web/dist/index.html
+          test -f web/dist/.nojekyll
+          test -f web/dist/LICENSE
+          test -f web/dist/THIRD_PARTY_NOTICES.md
+          test -d web/dist/LICENSES
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

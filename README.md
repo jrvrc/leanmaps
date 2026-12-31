@@ -12,6 +12,18 @@ A deterministic, zero-LLM "Google Maps" visualizer for Lean 4 proofs.
 
 `leanmaps` extracts a Lean 4 theorem's transitive project dependencies and internal proof steps into one deterministic JSON graph or a lazy sharded tile bundle, then renders it as an interactive, multi-resolution map. v0.5.0 adds a deterministic **DuckDB + Parquet offline index** and a **Proof Brief / L−1 abstraction layer** (budgeted representation tiers, bottom-up map-reduce, and a citation-verification firewall). Given the same Lean sources and target declaration, the extractor and indexer emit byte-identical outputs; there are no runtime LLM calls, summaries, or network dependencies.
 
+## Try it live
+
+**[Open the live viewer →](https://jrvrc.github.io/leanmaps/)** (replace `jrvrc` with your GitHub username if you fork the repository)
+
+The web viewer is deployed as a static site to GitHub Pages by [`.github/workflows/pages.yml`](.github/workflows/pages.yml) on every push to `main`; no backend is required. Once enabled, visitors can:
+
+- explore the bundled demos (`Sqrt2.irrational_sqrt_two`, `Fixture.main_theorem`, `Fixture.sorry_theorem`) and open the **Brief** drawer;
+- drop their own `.json` / `.json.gz` graph or sharded bundle folder (`manifest.json` + `skeleton.json.gz` + `details/`) onto the page or use **Open JSON** / **Open bundle**;
+- load a remote graph with `?source=https://host/map.json.gz` or a lazy bundle with `?bundle=https://host/bundle/` (or `.../manifest.json`).
+
+To publish your fork's copy, enable **GitHub Pages → Source: GitHub Actions** in repository settings and push to `main` (or run the workflow manually via **Actions → Deploy web viewer to GitHub Pages → Run workflow**).
+
 ## Why `leanmaps`?
 
 - **L0 → L1 → L2 (→ L3) semantic zoom**: zooming changes both the map scale and the card detail — from landmark titles to compact chapter cards to full statement previews, plus optional L3 proof steps inside each declaration's cluster.
