@@ -51,7 +51,7 @@ env:
   PROJECT_DIR: "."
   # Optional: pin the proofzoom tool repository (owner/repo) and ref.
   PROOFZOOM_REPO: "jrvrc/proofzoom"
-  PROOFZOOM_REF: "v0.5.0"
+  PROOFZOOM_REF: "v0.6.0"
   PROOFZOOM_TOOL_DIR: ".proofzoom-tool"
   SITE_DIR: "_site"
 

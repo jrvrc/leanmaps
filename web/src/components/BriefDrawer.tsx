@@ -2,8 +2,11 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { Graph } from "../types";
 import {
   BriefBudgetError,
+  buildCitationChipGroups,
+  parseCitationSegments,
   planProofBrief,
   verifyCitations,
+  type BriefAudience,
   type BriefMode,
   type CitationCheckResult,
   type ProofBriefResult,
@@ -13,6 +16,7 @@ interface BriefDrawerProps {
   graph: Graph;
   selectedId: string | null;
   onClose?: () => void;
+  onNavigate?: (id: string) => void;
 }
 
 type UiMode = "skeleton" | "full" | "trust-audit" | "slice";
@@ -149,40 +153,67 @@ function BriefMarkdownPreview({ text }: { text: string }) {
   return <div className="brief-md-preview">{blocks}</div>;
 }
 
-function highlightedAnswer(text: string, result: CitationCheckResult): ReactNode[] {
-  const verified = new Set(result.verifiedIds);
-  const unknown = new Set(result.unknownIds);
-  const outside = new Set(result.outsideSliceIds);
-  const tokenRe = /[A-Za-z_][A-Za-z0-9_']*(?:\.[A-Za-z_][A-Za-z0-9_']*)*/g;
-  const out: ReactNode[] = [];
-  let last = 0;
-  let key = 0;
-  for (const match of text.matchAll(tokenRe)) {
-    const start = match.index ?? 0;
-    const tok = match[0];
-    if (start > last) out.push(text.slice(last, start));
-    let className: string | undefined;
-    if (unknown.has(tok)) className = "citation-token is-hallucinated";
-    else if (outside.has(tok)) className = "citation-token is-outside";
-    else if (verified.has(tok)) className = "citation-token is-verified";
-    if (className) {
-      out.push(
-        <span key={`tok:${key++}`} className={className}>
-          {tok}
-        </span>,
-      );
-    } else {
-      out.push(tok);
+function highlightedAnswer(
+  text: string,
+  result: CitationCheckResult,
+  onNavigate?: (id: string) => void,
+): ReactNode[] {
+  return parseCitationSegments(text, result).map((segment, index) => {
+    if (segment.kind === "text") {
+      return <span key={`text:${index}`}>{segment.text}</span>;
     }
-    last = start + tok.length;
-  }
-  if (last < text.length) out.push(text.slice(last));
-  return out;
+    const className = `citation-token is-${segment.kind}`;
+    if (segment.clickable && segment.id && onNavigate) {
+      return (
+        <button
+          key={`tok:${index}`}
+          type="button"
+          className={`${className} is-clickable`}
+          title={`Jump to ${segment.id} on the map`}
+          onClick={() => onNavigate(segment.id!)}
+        >
+          {segment.text}
+        </button>
+      );
+    }
+    return (
+      <span key={`tok:${index}`} className={className}>
+        {segment.text}
+      </span>
+    );
+  });
 }
 
-export function BriefDrawer({ graph, selectedId, onClose }: BriefDrawerProps) {
+function CitationChipButton({
+  id,
+  className,
+  onNavigate,
+  title,
+}: {
+  id: string;
+  className: string;
+  onNavigate?: (id: string) => void;
+  title: string;
+}) {
+  if (!onNavigate) {
+    return <code className={className}>{id}</code>;
+  }
+  return (
+    <button
+      type="button"
+      className={`${className} is-clickable`}
+      title={title}
+      onClick={() => onNavigate(id)}
+    >
+      {id}
+    </button>
+  );
+}
+
+export function BriefDrawer({ graph, selectedId, onClose, onNavigate }: BriefDrawerProps) {
   const [budget, setBudget] = useState<number>(4000);
   const [uiMode, setUiMode] = useState<UiMode>("skeleton");
+  const [audience, setAudience] = useState<BriefAudience>("standard");
   const [answerText, setAnswerText] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -207,6 +238,7 @@ export function BriefDrawer({ graph, selectedId, onClose }: BriefDrawerProps) {
         seed: uiMode === "slice" ? sliceSeed : undefined,
         direction: uiMode === "slice" ? "both" : "backward",
         focusTrust: uiMode === "trust-audit",
+        audience,
       });
       return { result, error: null };
     } catch (error) {
@@ -218,7 +250,7 @@ export function BriefDrawer({ graph, selectedId, onClose }: BriefDrawerProps) {
         error: error instanceof Error ? error.message : String(error),
       };
     }
-  }, [budget, graph, sliceSeed, uiMode]);
+  }, [audience, budget, graph, sliceSeed, uiMode]);
 
   const citationResult = useMemo<CitationCheckResult | null>(() => {
     if (!answerText.trim()) return null;
@@ -230,6 +262,10 @@ export function BriefDrawer({ graph, selectedId, onClose }: BriefDrawerProps) {
 
   const result = briefState.result;
   const accounting = result?.accounting;
+  const citationChips = useMemo<ReturnType<typeof buildCitationChipGroups> | null>(
+    () => (citationResult ? buildCitationChipGroups(citationResult) : null),
+    [citationResult],
+  );
 
   const handleCopy = () => {
     if (!result) return;
@@ -294,6 +330,35 @@ export function BriefDrawer({ graph, selectedId, onClose }: BriefDrawerProps) {
           </select>
         </label>
         <label className="brief-field brief-field-wide">
+          <span className="brief-field-label">Audience</span>
+          <div
+            className="segmented brief-mode-segmented"
+            role="group"
+            aria-label="Proof Brief audience"
+          >
+            <button
+              type="button"
+              className={`segmented-button ${audience === "standard" ? "is-active" : ""}`}
+              aria-pressed={audience === "standard"}
+              title="Standard technical brief for an external LLM"
+              onClick={() => setAudience("standard")}
+            >
+              Standard
+            </button>
+            <button
+              type="button"
+              className={`segmented-button ${
+                audience === "non-mathematician" ? "is-active" : ""
+              }`}
+              aria-pressed={audience === "non-mathematician"}
+              title="Instruct an external LLM to explain with everyday analogies, zero undefined jargon, and [node.id] citations"
+              onClick={() => setAudience("non-mathematician")}
+            >
+              Non-mathematician
+            </button>
+          </div>
+        </label>
+        <label className="brief-field brief-field-wide">
           <span className="brief-field-label">Mode</span>
           <div className="segmented brief-mode-segmented" role="group" aria-label="Proof Brief mode">
             {UI_MODES.map((item) => (
@@ -310,6 +375,13 @@ export function BriefDrawer({ graph, selectedId, onClose }: BriefDrawerProps) {
             ))}
           </div>
         </label>
+        {audience === "non-mathematician" ? (
+          <div className="brief-hint brief-audience-hint">
+            Brief instructs an external LLM of your choice to use everyday analogies, avoid undefined
+            jargon, and cite <code>[node.id]</code> for every claim and trust-boundary item. Still
+            100% deterministic and offline here.
+          </div>
+        ) : null}
         {uiMode === "slice" ? (
           <div className="brief-hint">
             Seed: <code>{sliceSeed}</code>
@@ -399,13 +471,23 @@ export function BriefDrawer({ graph, selectedId, onClose }: BriefDrawerProps) {
           onChange={(event) => setAnswerText(event.target.value)}
         />
         {citationResult ? (
-          <div className={`brief-citation-result ${citationResult.ok ? "is-ok" : "has-warnings"}`}>
+          <div
+            className={`brief-citation-result ${
+              citationResult.ok &&
+              citationResult.unknownIds.length === 0 &&
+              citationResult.unmentionedTrustIds.length === 0
+                ? "is-ok"
+                : "has-warnings"
+            }`}
+          >
             <div className="brief-citation-status">
-              {citationResult.ok
-                ? "Citations verified"
-                : citationResult.unknownIds.length > 0
-                  ? "Hallucinated IDs found"
-                  : "Unmentioned trust-boundary nodes"}
+              {citationResult.unknownIds.length > 0
+                ? "Hallucinated IDs found"
+                : citationResult.unmentionedTrustIds.length > 0
+                  ? "Unmentioned trust-boundary nodes"
+                  : citationResult.ok
+                    ? "Citations verified"
+                    : "Outside-slice references"}
             </div>
             <div className="brief-citation-counts">
               verified {citationResult.counts.verified} · unknown{" "}
@@ -413,57 +495,73 @@ export function BriefDrawer({ graph, selectedId, onClose }: BriefDrawerProps) {
               {citationResult.counts.outsideSlice} · unmentioned trust{" "}
               {citationResult.counts.unmentionedTrust}
             </div>
-            {citationResult.unknownIds.length > 0 ? (
+            {citationChips && citationChips.hallucinated.length > 0 ? (
               <div className="brief-citation-group is-hallucinated">
                 <div className="brief-citation-group-title">Hallucinated / unknown IDs</div>
                 <div className="brief-citation-chips">
-                  {citationResult.unknownIds.map((id) => (
-                    <code key={id} className="citation-chip is-hallucinated">
-                      {id}
+                  {citationChips.hallucinated.map((chip) => (
+                    <code key={chip.id} className="citation-chip is-hallucinated">
+                      {chip.id}
                     </code>
                   ))}
                 </div>
               </div>
             ) : null}
-            {citationResult.outsideSliceIds.length > 0 ? (
+            {citationChips && citationChips.outside.length > 0 ? (
               <div className="brief-citation-group is-outside">
                 <div className="brief-citation-group-title">Known IDs outside sliced proof</div>
                 <div className="brief-citation-chips">
-                  {citationResult.outsideSliceIds.map((id) => (
-                    <code key={id} className="citation-chip is-outside">
-                      {id}
-                    </code>
+                  {citationChips.outside.map((chip) => (
+                    <CitationChipButton
+                      key={chip.id}
+                      id={chip.id}
+                      className="citation-chip is-outside"
+                      onNavigate={onNavigate}
+                      title={`Jump to ${chip.id} on the map`}
+                    />
                   ))}
                 </div>
               </div>
             ) : null}
-            {citationResult.unmentionedTrustIds.length > 0 ? (
+            {citationChips && citationChips.unmentionedTrust.length > 0 ? (
               <div className="brief-citation-group is-trust">
                 <div className="brief-citation-group-title">
                   Trust-boundary nodes present but unmentioned
                 </div>
                 <div className="brief-citation-chips">
-                  {citationResult.unmentionedTrustIds.map((id) => (
-                    <code key={id} className="citation-chip is-trust">
-                      {id}
-                    </code>
+                  {citationChips.unmentionedTrust.map((chip) => (
+                    <CitationChipButton
+                      key={chip.id}
+                      id={chip.id}
+                      className="citation-chip is-trust is-unmentioned-trust"
+                      onNavigate={onNavigate}
+                      title={`Trust-boundary node not cited yet — click to inspect ${chip.id}`}
+                    />
                   ))}
                 </div>
               </div>
             ) : null}
-            {citationResult.verifiedIds.length > 0 ? (
+            {citationChips && citationChips.verified.length > 0 ? (
               <div className="brief-citation-group is-verified">
-                <div className="brief-citation-group-title">Verified IDs</div>
+                <div className="brief-citation-group-title">
+                  Verified IDs <span className="citation-click-hint">click to jump to the map</span>
+                </div>
                 <div className="brief-citation-chips">
-                  {citationResult.verifiedIds.map((id) => (
-                    <code key={id} className="citation-chip is-verified">
-                      {id}
-                    </code>
+                  {citationChips.verified.map((chip) => (
+                    <CitationChipButton
+                      key={chip.id}
+                      id={chip.id}
+                      className="citation-chip is-verified"
+                      onNavigate={onNavigate}
+                      title={`Jump to ${chip.id} on the map`}
+                    />
                   ))}
                 </div>
               </div>
             ) : null}
-            <div className="brief-citation-highlight">{highlightedAnswer(answerText, citationResult)}</div>
+            <div className="brief-citation-highlight">
+              {highlightedAnswer(answerText, citationResult, onNavigate)}
+            </div>
           </div>
         ) : null}
       </section>

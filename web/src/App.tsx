@@ -53,6 +53,19 @@ import {
 } from "./graph/remoteSource";
 import { updateTraceSelection } from "./graph/trace";
 import { parseGraphJson } from "./graph/validateGraph";
+import {
+  buildStoryWalkthrough,
+  type StoryWalkthrough,
+} from "./graph/story";
+import {
+  clampStoryIndex,
+  loadLensPreference,
+  parseLensParam,
+  parseStoryIndexParam,
+  saveLensPreference,
+  withViewParams,
+} from "./graph/urlView";
+import type { ReadingLens } from "./graph/plain";
 import { GraphCanvas, type GraphCanvasHandle } from "./components/GraphCanvas";
 const BriefDrawer = lazy(() =>
   import("./components/BriefDrawer").then((module) => ({ default: module.BriefDrawer })),
@@ -122,6 +135,14 @@ export default function App() {
 
   const [layer, setLayer] = useState<LayerMode>("proof");
   const [lastMapLayer, setLastMapLayer] = useState<MapLayerMode>("proof");
+  const [lens, setLens] = useState<ReadingLens>(() => {
+    const search = typeof window !== "undefined" ? window.location.search : "";
+    return parseLensParam(search) ?? loadLensPreference(browserStorage());
+  });
+  const [storyIndex, setStoryIndex] = useState<number | null>(() => {
+    const search = typeof window !== "undefined" ? window.location.search : "";
+    return parseStoryIndexParam(search);
+  });
   const [fileFilter, setFileFilter] = useState<string | null>(null);
   const [showPlumbing, setShowPlumbing] = useState(false);
   const [showTransitive, setShowTransitive] = useState(false);
@@ -184,6 +205,115 @@ export default function App() {
     fileFilter,
     expandedClusterIds,
   ]);
+
+  const storyWalkthrough = useMemo<StoryWalkthrough | null>(
+    () => (resolvedGraph ? buildStoryWalkthrough(resolvedGraph) : null),
+    [resolvedGraph],
+  );
+
+  // Clamp a shared ?story=<index> once the walkthrough exists (and exit
+  // gracefully if the graph has no stops).
+  useEffect(() => {
+    if (storyIndex === null || !storyWalkthrough) return;
+    const clamped = clampStoryIndex(storyIndex, storyWalkthrough.stops.length);
+    if (clamped !== storyIndex) setStoryIndex(clamped);
+  }, [storyIndex, storyWalkthrough]);
+
+  // Keep ?lens=plain and ?story=<index> shareable without disturbing
+  // ?source= / ?bundle= parameters.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const nextSearch = withViewParams(window.location.search, lens, storyIndex);
+    if (nextSearch === window.location.search) return;
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${nextSearch}${window.location.hash}`,
+    );
+  }, [lens, storyIndex]);
+
+  useEffect(() => {
+    if (storyIndex === null || !storyWalkthrough) return;
+    const stop = storyWalkthrough.stops[storyIndex];
+    if (!stop || stop.nodeIds.length === 0) return;
+    const graphNodeId = stop.nodeIds[0]!;
+    const representative = projected?.representativeByNodeId[graphNodeId] ?? null;
+    setSelectedId(representative ?? graphNodeId);
+  }, [projected, storyIndex, storyWalkthrough]);
+
+  const handleLensChange = useCallback((next: ReadingLens) => {
+    setLens(next);
+    saveLensPreference(browserStorage(), next);
+  }, []);
+
+  const handleStoryToggle = useCallback(() => {
+    if (storyIndex !== null) {
+      setStoryIndex(null);
+      return;
+    }
+    if (layer === "files") setLayer(lastMapLayer);
+    setTraceMode(false);
+    setTraceSelection([]);
+    setStoryIndex(0);
+  }, [lastMapLayer, layer, storyIndex]);
+
+  const handleStoryGoTo = useCallback(
+    (index: number) => {
+      if (!storyWalkthrough) return;
+      setStoryIndex(clampStoryIndex(index, storyWalkthrough.stops.length));
+    },
+    [storyWalkthrough],
+  );
+
+  const handleStoryPrev = useCallback(() => {
+    setStoryIndex((current) => {
+      if (current === null) return current;
+      return Math.max(0, current - 1);
+    });
+  }, []);
+
+  const handleStoryNext = useCallback(() => {
+    setStoryIndex((current) => {
+      if (current === null || !storyWalkthrough || storyWalkthrough.stops.length === 0) {
+        return current;
+      }
+      return Math.min(storyWalkthrough.stops.length - 1, current + 1);
+    });
+  }, [storyWalkthrough]);
+
+  const handleStoryExit = useCallback(() => {
+    setStoryIndex(null);
+  }, []);
+
+  useEffect(() => {
+    if (storyIndex === null || !storyWalkthrough) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target) {
+        const tag = target.tagName;
+        if (
+          tag === "INPUT" ||
+          tag === "TEXTAREA" ||
+          tag === "SELECT" ||
+          target.isContentEditable
+        ) {
+          return;
+        }
+      }
+      if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        handleStoryPrev();
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        handleStoryNext();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        handleStoryExit();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleStoryExit, handleStoryNext, handleStoryPrev, storyIndex, storyWalkthrough]);
 
   const graphOptions = useMemo<GraphOption[]>(
     () => [
@@ -561,10 +691,28 @@ export default function App() {
         setSelectedId(id);
         return;
       }
+      if (targetNode) {
+        if (targetNode.role === "external") setShowExternal(true);
+        if (targetNode.isPlumbing || targetNode.role === "plumbing") setShowPlumbing(true);
+        if (layer === "files") setLayer(lastMapLayer);
+        const representative = projected?.representativeByNodeId[id] ?? null;
+        const hiddenInSummary =
+          representative === null || representative.startsWith("cluster:");
+        if (hiddenInSummary) {
+          const containing = resolvedGraph.clusters
+            .filter((cluster) => cluster.memberIds.includes(id))
+            .map((cluster) => cluster.id);
+          if (containing.length > 0) {
+            setExpandedClusterIds((current) =>
+              [...new Set([...current, ...containing])].sort(),
+            );
+          }
+        }
+      }
       setSelectedId(id);
       canvasRef.current?.focusNode(id);
     },
-    [resolvedGraph],
+    [lastMapLayer, layer, projected, resolvedGraph],
   );
 
   const handleTraceModeChange = useCallback(
@@ -755,6 +903,10 @@ export default function App() {
         onResetProgress={handleResetProgress}
         fileFilter={fileFilter}
         onClearFileFilter={handleClearFileFilter}
+        lens={lens}
+        onLensChange={handleLensChange}
+        storyActive={storyIndex !== null}
+        onStoryToggle={handleStoryToggle}
       />
       {sourceLoadingUrl ? (
         <div className="loading-banner" role="status" aria-live="polite">
@@ -819,6 +971,13 @@ export default function App() {
           onDropFile={handleDropFile}
           understoodIds={understoodIds}
           progressByClusterId={progress.byClusterId}
+          lens={lens}
+          storyWalkthrough={storyWalkthrough}
+          storyIndex={storyIndex}
+          onStoryPrev={handleStoryPrev}
+          onStoryNext={handleStoryNext}
+          onStoryGoTo={handleStoryGoTo}
+          onStoryExit={handleStoryExit}
         />
         {briefOpen ? (
           <Suspense
@@ -832,6 +991,7 @@ export default function App() {
               key={graphRevisionKey}
               graph={resolvedGraph}
               selectedId={selectedId}
+              onNavigate={handleNavigate}
               onClose={() => setBriefOpen(false)}
             />
           </Suspense>
@@ -849,6 +1009,8 @@ export default function App() {
             onToggleUnderstood={handleToggleUnderstood}
             onOpenFileInMap={handleOpenFileInMap}
             detailStatus={detailStatus}
+            lens={lens}
+            onLensChange={handleLensChange}
           />
         ) : null}
       </div>

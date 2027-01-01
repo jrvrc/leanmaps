@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   findContainerById,
   findNodeById,
@@ -8,11 +8,25 @@ import {
   type ProjectedGraph,
 } from "../graph/projection";
 import { displayClusterLabel } from "../graph/display";
+import {
+  plainNodeSummary,
+  plainStatementForNode,
+  plainTrustStatusForCluster,
+  type PlainTrustStatus,
+  type ReadingLens,
+} from "../graph/plain";
+import {
+  proofShapeForCluster,
+  proofShapeForNode,
+  type ProofShapeInfo,
+} from "../graph/proofShape";
 import { isTrackableNode } from "../graph/progress";
 import { summarizeNode } from "../graph/roleSummary";
 import { toSignatureView } from "../graph/signatureFormat";
 import { ROLE_CLASS, ROLE_LABELS } from "../theme";
 import type { Cluster, Graph, GraphNode } from "../types";
+import { GlossaryChips, GlossaryText } from "./GlossaryTerm";
+import { ProofShapeCard, TrustTrafficLight } from "./ProofShapeDiagram";
 import { ProofStateDiff } from "./ProofStateDiff";
 
 interface InspectorProps {
@@ -33,6 +47,55 @@ interface InspectorProps {
     loading: boolean;
     error: string | null;
   } | null;
+  lens: ReadingLens;
+  onLensChange?: (lens: ReadingLens) => void;
+}
+
+function PlainSummarySection({
+  statement,
+  trust,
+  shape,
+  glossary,
+  lens,
+  onLensChange,
+}: {
+  statement: string;
+  trust: PlainTrustStatus;
+  shape: ProofShapeInfo | null;
+  glossary: readonly string[];
+  lens: ReadingLens;
+  onLensChange?: (lens: ReadingLens) => void;
+}) {
+  return (
+    <section className="inspector-section plain-summary-section">
+      <div className="plain-summary-head">
+        <h3 className="inspector-heading">Plain summary</h3>
+        <span className="plain-reading-note">
+          Simplified for reading — exact Lean shown below / on toggle
+        </span>
+      </div>
+      <p className="plain-summary-text">
+        <GlossaryText text={statement} />
+      </p>
+      <div className={`plain-trust-row tone-${trust.tone}`}>
+        <TrustTrafficLight trust={trust} />
+        <span>
+          <GlossaryText text={trust.text} />
+        </span>
+      </div>
+      {shape ? <ProofShapeCard shape={shape} /> : null}
+      <GlossaryChips terms={glossary} />
+      {onLensChange ? (
+        <button
+          type="button"
+          className="inspector-action plain-lens-switch"
+          onClick={() => onLensChange(lens === "plain" ? "lean" : "plain")}
+        >
+          {lens === "plain" ? "Show exact Lean lens" : "Use Plain lens on map"}
+        </button>
+      ) : null}
+    </section>
+  );
 }
 
 function labelFor(projected: ProjectedGraph, id: string): string {
@@ -232,7 +295,9 @@ function SignatureSection({
     return (
       <section className="inspector-section">
         <h3 className="inspector-heading">Statement</h3>
-        <pre className="statement-block">{node.statement || "(empty statement)"}</pre>
+        <pre className="statement-block statement-block-glossary">
+          <GlossaryText text={node.statement || "(empty statement)"} />
+        </pre>
       </section>
     );
   }
@@ -287,7 +352,9 @@ function SignatureSection({
         </div>
         <details className="statement-details">
           <summary>Raw Lean statement</summary>
-          <pre className="statement-block">{node.statement || "(empty statement)"}</pre>
+          <pre className="statement-block statement-block-glossary">
+          <GlossaryText text={node.statement || "(empty statement)"} />
+        </pre>
         </details>
       </section>
     );
@@ -328,7 +395,9 @@ function SignatureSection({
       </div>
       <details className="statement-details">
         <summary>Raw Lean statement</summary>
-        <pre className="statement-block">{node.statement || "(empty statement)"}</pre>
+        <pre className="statement-block statement-block-glossary">
+          <GlossaryText text={node.statement || "(empty statement)"} />
+        </pre>
       </details>
     </section>
   );
@@ -344,6 +413,8 @@ function DeclarationInspector({
   workspaceRoot,
   isUnderstood,
   onToggleUnderstood,
+  lens,
+  onLensChange,
 }: {
   graph: Graph;
   node: GraphNode;
@@ -354,6 +425,8 @@ function DeclarationInspector({
   workspaceRoot: string;
   isUnderstood: boolean;
   onToggleUnderstood: (id: string) => void;
+  lens: ReadingLens;
+  onLensChange?: (lens: ReadingLens) => void;
 }) {
   const outgoing = projected.edges.filter((edge) => edge.from === selectedId);
   const incoming = projected.edges.filter((edge) => edge.to === selectedId);
@@ -371,6 +444,8 @@ function DeclarationInspector({
     },
     chapterRoot ? chapterRoot.memberIds.length : null,
   );
+  const plainSummary = useMemo(() => plainNodeSummary(node), [node]);
+  const shape = useMemo(() => proofShapeForNode(node, graph), [node, graph]);
   const isDefinitionLike =
     node.role === "def" || node.role === "inductive" || node.role === "instance";
   return (
@@ -418,10 +493,21 @@ function DeclarationInspector({
         ) : null}
       </div>
 
+      <PlainSummarySection
+        statement={plainSummary.statement}
+        trust={plainSummary.trust}
+        shape={shape}
+        glossary={plainSummary.glossary}
+        lens={lens}
+        onLensChange={onLensChange}
+      />
+
       {node.sourceSnippet && isDefinitionLike ? (
         <section className="inspector-section source-snippet-section">
           <h3 className="inspector-heading">Definition source</h3>
-          <pre className="source-snippet">{node.sourceSnippet}</pre>
+          <pre className="source-snippet">
+            <GlossaryText text={node.sourceSnippet} />
+          </pre>
         </section>
       ) : null}
 
@@ -561,11 +647,15 @@ function StepInspector({
   node,
   onNavigate,
   workspaceRoot,
+  lens,
+  onLensChange,
 }: {
   graph: Graph;
   node: GraphNode;
   onNavigate: (id: string) => void;
   workspaceRoot: string;
+  lens: ReadingLens;
+  onLensChange?: (lens: ReadingLens) => void;
 }) {
   const parent = node.parentDecl
     ? graph.nodes.find((candidate) => candidate.id === node.parentDecl) ?? null
@@ -578,6 +668,8 @@ function StepInspector({
         candidate.id !== node.id,
     )
     .sort((a, b) => (a.stepOrder ?? 0) - (b.stepOrder ?? 0) || (a.id < b.id ? -1 : 1));
+  const plainSummary = useMemo(() => plainNodeSummary(node), [node]);
+  const shape = useMemo(() => proofShapeForNode(node, graph), [node, graph]);
   return (
     <>
       <div className="inspector-header">
@@ -600,13 +692,26 @@ function StepInspector({
         </div>
       </div>
 
+      <PlainSummarySection
+        statement={plainSummary.statement}
+        trust={plainSummary.trust}
+        shape={shape}
+        glossary={plainSummary.glossary}
+        lens={lens}
+        onLensChange={onLensChange}
+      />
+
       <section className="inspector-section">
         <h3 className="inspector-heading">Tactic / step</h3>
-        <pre className="statement-block">{node.statement || node.label || "(empty step)"}</pre>
+        <pre className="statement-block statement-block-glossary">
+          <GlossaryText text={node.statement || node.label || "(empty step)"} />
+        </pre>
         {node.sourceSnippet ? (
           <details className="statement-details" open>
             <summary>Source excerpt</summary>
-            <pre className="source-snippet source-snippet-muted">{node.sourceSnippet}</pre>
+            <pre className="source-snippet source-snippet-muted">
+              <GlossaryText text={node.sourceSnippet} />
+            </pre>
           </details>
         ) : null}
       </section>
@@ -683,6 +788,8 @@ function ClusterInspector({
   clusterId,
   onNavigate,
   onTraceFrom,
+  lens,
+  onLensChange,
 }: {
   graph: Graph;
   projected: ProjectedGraph;
@@ -690,16 +797,37 @@ function ClusterInspector({
   clusterId: string;
   onNavigate: (id: string) => void;
   onTraceFrom?: (id: string) => void;
+  lens: ReadingLens;
+  onLensChange?: (lens: ReadingLens) => void;
 }) {
   const outgoing = projected.edges.filter((edge) => edge.from === clusterId);
   const incoming = projected.edges.filter((edge) => edge.to === clusterId);
-  const nodeMap = new Map(graph.nodes.map((node) => [node.id, node]));
+  const nodeMap = useMemo(
+    () => new Map(graph.nodes.map((node) => [node.id, node])),
+    [graph.nodes],
+  );
   const rootNode = nodeMap.get(cluster.rootId) ?? null;
   const memberNames = cluster.memberIds
     .map((id) => nodeMap.get(id))
     .filter((node): node is GraphNode => Boolean(node));
   const readableCount = memberNames.filter(isTrackableNode).length;
   const clusterLabel = displayClusterLabel(cluster, nodeMap);
+  const clusterTrust = useMemo(() => plainTrustStatusForCluster(cluster), [cluster]);
+  const clusterShape = useMemo(
+    () => proofShapeForCluster(cluster, nodeMap, graph),
+    [cluster, graph, nodeMap],
+  );
+  const usableRoot =
+    rootNode && !rootNode.isPlumbing && rootNode.role !== "plumbing" && rootNode.role !== "external"
+      ? rootNode
+      : null;
+  const rootPlain = useMemo(
+    () =>
+      usableRoot
+        ? plainNodeSummary(usableRoot)
+        : { statement: "", trust: clusterTrust, glossary: [] },
+    [clusterTrust, usableRoot],
+  );
 
   return (
     <>
@@ -728,6 +856,19 @@ function ClusterInspector({
           </div>
         ) : null}
       </div>
+
+      <PlainSummarySection
+        statement={
+          usableRoot
+            ? `Chapter ${clusterLabel}: ${plainStatementForNode(usableRoot)}`
+            : `Chapter ${clusterLabel} groups supporting definitions and lemmas used by this proof.`
+        }
+        trust={clusterTrust}
+        shape={clusterShape}
+        glossary={rootPlain.glossary}
+        lens={lens}
+        onLensChange={onLensChange}
+      />
 
       <section className="inspector-section">
         <h3 className="inspector-heading">Chapter</h3>
@@ -956,6 +1097,8 @@ export function Inspector({
   onToggleUnderstood,
   onOpenFileInMap,
   detailStatus,
+  lens,
+  onLensChange,
 }: InspectorProps) {
   const selectedNode = selectedId ? findNodeById(projected, selectedId) : undefined;
   const selectedContainer =
@@ -978,6 +1121,8 @@ export function Inspector({
         node={selectedNode.node}
         onNavigate={onNavigate}
         workspaceRoot={workspaceRoot}
+        lens={lens}
+        onLensChange={onLensChange}
       />
     );
   } else if (selectedNode?.kind === "declaration") {
@@ -992,6 +1137,8 @@ export function Inspector({
         workspaceRoot={workspaceRoot}
         isUnderstood={understoodIds.has(selectedNode.id)}
         onToggleUnderstood={onToggleUnderstood}
+        lens={lens}
+        onLensChange={onLensChange}
       />
     );
   } else if (selectedNode?.kind === "cluster-summary") {
@@ -1003,6 +1150,8 @@ export function Inspector({
         clusterId={selectedNode.id}
         onNavigate={onNavigate}
         onTraceFrom={onTraceFrom}
+        lens={lens}
+        onLensChange={onLensChange}
       />
     );
   } else if (selectedContainer?.kind === "folder-container") {
@@ -1022,6 +1171,8 @@ export function Inspector({
         cluster={cluster}
         clusterId={selectedContainer.id}
         onNavigate={onNavigate}
+        lens={lens}
+        onLensChange={onLensChange}
       />
     ) : null;
   } else {

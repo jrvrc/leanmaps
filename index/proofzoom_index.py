@@ -31,7 +31,7 @@ from lm_index import (
     trust_report,
 )
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 
 
 def _write_output(text: str, out_path: str | None) -> None:

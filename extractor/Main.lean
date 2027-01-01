@@ -21,7 +21,7 @@ structure StepsModuleArgs where
   base        : System.FilePath
   out         : System.FilePath
 
-def version : String := "0.5.0"
+def version : String := "0.6.0"
 
 def usage : String :=
   "usage: proofzoom <project-root> <TheoremName> [--out <file>] [--bundle-dir <dir>] [--stream-ndjson <dir>] [--gzip] [--with-steps|--no-steps]\n       proofzoom --steps-module <project-root> <Module> --base <base.json> --file <rel.lean> --out <steps.json>\n       proofzoom --version\n\nAn --out path ending in .gz emits deterministic gzip; --gzip forces it for other paths.\n--stream-ndjson is a streaming Phase-1 (.olean-only, no L3 steps) export for the offline DuckDB/Parquet indexer."

@@ -1,6 +1,10 @@
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { memo, type MouseEvent } from "react";
 import { shortDisplayName } from "../graph/display";
+import {
+  plainStatementForNode,
+  plainStepSummary,
+} from "../graph/plain";
 import { statementPreview } from "../graph/semanticZoom";
 import { ROLE_CLASS, ROLE_LABELS } from "../theme";
 import type { LeanFlowNode } from "./flowTypes";
@@ -44,12 +48,21 @@ function WarningBadges({
 
 function DeclarationNodeImpl({ data, selected }: NodeProps<LeanFlowNode>) {
   if (data.kind !== "declaration") return null;
-  const { projected, detail, dimmed, traceTone, isUnderstood } = data;
+  const { projected, detail, dimmed, traceTone, isUnderstood, lens, storyFocus } = data;
   const node = projected.node;
   const isSelected = selected || data.selected;
   const roleClass = ROLE_CLASS[node.role];
   const displayName = shortDisplayName(node.name, node.module);
-  const tooltip = `${node.name}\nrole: ${node.role} · prominence ${node.prominence}\n${node.statement}`;
+  const plainPreview =
+    lens === "plain"
+      ? node.role === "step"
+        ? plainStepSummary(node)
+        : plainStatementForNode(node)
+      : null;
+  const plainPreviewDisplay = plainPreview ? plainPreview.replace(/`/g, "") : null;
+  const tooltip = `${node.name}\nrole: ${node.role} · prominence ${node.prominence}\n${
+    node.statement
+  }${plainPreview ? `\n\nSimplified for reading — exact Lean shown below / on toggle:\n${plainPreview}` : ""}`;
   const shortHint = node.source
     ? `${node.source.file}:${node.source.startLine}`
     : node.module || node.role;
@@ -64,6 +77,7 @@ function DeclarationNodeImpl({ data, selected }: NodeProps<LeanFlowNode>) {
           `zoom-${detail}`,
           isSelected ? "is-selected" : "",
           dimmed ? "is-dimmed" : "",
+          storyFocus ? "is-story-focus" : "",
           traceTone ? `trace-${traceTone}` : "",
         ]
           .filter(Boolean)
@@ -80,8 +94,19 @@ function DeclarationNodeImpl({ data, selected }: NodeProps<LeanFlowNode>) {
         <div className="lean-node-name step-node-label" title={node.label ?? node.name}>
           {node.label ?? node.name}
         </div>
-        <div className="node-statement-preview step-node-target" title={node.stateDiff?.goalAfter}>
-          {node.stateDiff ? `⊢ ${node.stateDiff.goalAfter}` : statementPreview(node.statement)}
+        <div
+          className="node-statement-preview step-node-target"
+          title={
+            plainPreview
+              ? `Simplified for reading — exact Lean shown in the inspector / on toggle\n${plainPreview}`
+              : node.stateDiff?.goalAfter
+          }
+        >
+          {plainPreviewDisplay
+            ? statementPreview(plainPreviewDisplay)
+            : node.stateDiff
+              ? `⊢ ${node.stateDiff.goalAfter}`
+              : statementPreview(node.statement)}
         </div>
         <div className="lean-node-footer">
           <span className="node-module" title={node.parentDecl}>
@@ -105,6 +130,8 @@ function DeclarationNodeImpl({ data, selected }: NodeProps<LeanFlowNode>) {
         isUnderstood ? "is-understood" : "",
         isSelected ? "is-selected" : "",
         dimmed ? "is-dimmed" : "",
+        storyFocus ? "is-story-focus" : "",
+        lens === "plain" ? "is-plain-lens" : "",
         traceTone ? `trace-${traceTone}` : "",
       ]
         .filter(Boolean)
@@ -146,8 +173,17 @@ function DeclarationNodeImpl({ data, selected }: NodeProps<LeanFlowNode>) {
         {shortHint}
       </div>
 
-      <div className="node-statement-preview" title={node.statement}>
-        {statementPreview(node.statement)}
+      <div
+        className={`node-statement-preview ${lens === "plain" ? "is-plain" : ""}`}
+        title={
+          plainPreview
+            ? `Simplified for reading — exact Lean shown in the inspector / on toggle\n${plainPreview}`
+            : node.statement
+        }
+      >
+        {plainPreviewDisplay
+          ? statementPreview(plainPreviewDisplay)
+          : statementPreview(node.statement)}
       </div>
 
       <div className="lean-node-footer">
@@ -161,8 +197,17 @@ function DeclarationNodeImpl({ data, selected }: NodeProps<LeanFlowNode>) {
 
 function ClusterSummaryNodeImpl({ data, selected }: NodeProps<LeanFlowNode>) {
   if (data.kind !== "cluster-summary") return null;
-  const { projected, onToggleCluster, detail, dimmed, traceTone, progress } = data;
+  const { projected, onToggleCluster, detail, dimmed, traceTone, progress, lens, storyFocus } =
+    data;
   const isSelected = selected || data.selected;
+  const plainChapter =
+    lens === "plain" &&
+    projected.rootNode &&
+    projected.rootNode.role !== "external" &&
+    !projected.rootNode.isPlumbing
+      ? statementPreview(plainStatementForNode(projected.rootNode), 120).replace(/`/g, "")
+      : null;
+  const subtitleText = plainChapter ?? projected.subtitle;
 
   return (
     <div
@@ -174,6 +219,8 @@ function ClusterSummaryNodeImpl({ data, selected }: NodeProps<LeanFlowNode>) {
         projected.containsNonStandardAxiom ? "has-axiom" : "",
         isSelected ? "is-selected" : "",
         dimmed ? "is-dimmed" : "",
+        storyFocus ? "is-story-focus" : "",
+        lens === "plain" ? "is-plain-lens" : "",
         traceTone ? `trace-${traceTone}` : "",
       ]
         .filter(Boolean)
@@ -215,8 +262,15 @@ function ClusterSummaryNodeImpl({ data, selected }: NodeProps<LeanFlowNode>) {
         {projected.label}
       </div>
 
-      <div className="node-short-hint cluster-subtitle" title={projected.subtitle}>
-        {projected.subtitle}
+      <div
+        className={`node-short-hint cluster-subtitle ${plainChapter ? "is-plain" : ""}`}
+        title={
+          plainChapter
+            ? `Simplified for reading — exact Lean shown in the inspector / on toggle\n${plainChapter}`
+            : projected.subtitle
+        }
+      >
+        {subtitleText}
       </div>
 
       <div className="cluster-node-footer">
@@ -317,7 +371,7 @@ function ClusterContainerNodeImpl({ data }: NodeProps<LeanFlowNode>) {
 
 function FileNodeImpl({ data, selected }: NodeProps<LeanFlowNode>) {
   if (data.kind !== "file") return null;
-  const { projected, detail, dimmed, traceTone } = data;
+  const { projected, detail, dimmed, traceTone, storyFocus } = data;
   const isSelected = selected || data.selected;
   const title = `${projected.file}\n${projected.declarationCount} project-local declarations${
     projected.modules.length > 0 ? `\nmodule: ${projected.modules.join(", ")}` : ""
@@ -333,6 +387,7 @@ function FileNodeImpl({ data, selected }: NodeProps<LeanFlowNode>) {
         projected.containsNonStandardAxiom ? "has-axiom" : "",
         isSelected ? "is-selected" : "",
         dimmed ? "is-dimmed" : "",
+        storyFocus ? "is-story-focus" : "",
         traceTone ? `trace-${traceTone}` : "",
       ]
         .filter(Boolean)

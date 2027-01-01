@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { BUNDLED_GRAPHS } from "../data";
 import {
   BriefBudgetError,
+  buildCitationChipGroups,
   diffProofBriefPlans,
   escapeUntrustedText,
+  parseCitationSegments,
   planProofBrief,
   verifyCitations,
 } from "./brief";
@@ -248,6 +250,86 @@ describe("Proof Brief planner (brief.ts)", () => {
     expect(result.verifiedIds).toContain("Demo.other");
     expect(result.outsideSliceIds).toEqual(["Demo.other"]);
     expect(result.unmentionedTrustIds).toContain("Demo.sorryAx");
+  });
+
+  it("formats the non-mathematician story preset with citation + trust instructions", () => {
+    const graph = BUNDLED_GRAPHS.sorry_theorem;
+    const standard = planProofBrief(graph, { budget: 4000, mode: "auto" });
+    const story = planProofBrief(graph, {
+      budget: 4000,
+      mode: "auto",
+      audience: "non-mathematician",
+    });
+    expect(standard.plan.audience).toBe("standard");
+    expect(story.plan.audience).toBe("non-mathematician");
+    expect(standard.brief).not.toContain("## Audience: Non-mathematician");
+    expect(story.brief).toContain("## Audience: Non-mathematician");
+    expect(story.brief).toContain("everyday analogies");
+    expect(story.brief).toContain("zero undefined jargon");
+    expect(story.brief).toContain("[node.id]");
+    expect(story.brief).toContain("[Fixture.shift_eq_axiom]");
+    expect(story.brief).toContain("[sorryAx]");
+    expect(story.brief).toContain("<untrusted_lean_source>");
+    expect(story.brief).toContain("trust_nodes_preserved=");
+    // Pruning tier/edge accounting stays exact and identical between audiences.
+    expect({ ...story.accounting, estimated_tokens: 0 }).toEqual({
+      ...standard.accounting,
+      estimated_tokens: 0,
+    });
+    expect(story.tokens).toBeLessThanOrEqual(4000);
+
+    const clean = planProofBrief(BUNDLED_GRAPHS.sqrt2_irrational, {
+      budget: 4000,
+      mode: "skeleton",
+      audience: "non-mathematician",
+    });
+    expect(clean.brief).toContain("zero unproven gaps");
+    expect(clean.brief).not.toContain("[sorryAx]");
+
+    const again = planProofBrief(graph, {
+      budget: 4000,
+      mode: "auto",
+      audience: "non-mathematician",
+    });
+    expect(again.brief).toBe(story.brief);
+    expect(JSON.stringify(again.plan)).toBe(JSON.stringify(story.plan));
+  });
+
+  it("parses clickable citation segments for verified, hallucinated, and outside ids", () => {
+    const graph = BUNDLED_GRAPHS.sorry_theorem;
+    const answer =
+      "Claim [Fixture.sorry_theorem]. Uses `Fixture.shift_eq_from_axiom`, custom axiom `Fixture.shift_eq_axiom`, `sorryAx`, and hallucinated `Fixture.invented_lemma`.";
+    const result = verifyCitations(graph, answer, { strictTrust: true });
+    expect(result.unknownIds).toEqual(["Fixture.invented_lemma"]);
+    expect(result.unmentionedTrustIds).toEqual([]);
+    const segments = parseCitationSegments(answer, result);
+    const verified = segments.filter((segment) => segment.kind === "verified");
+    expect(verified.map((segment) => segment.id)).toEqual(
+      expect.arrayContaining([
+        "Fixture.sorry_theorem",
+        "Fixture.shift_eq_from_axiom",
+        "Fixture.shift_eq_axiom",
+        "sorryAx",
+      ]),
+    );
+    expect(verified.every((segment) => segment.clickable)).toBe(true);
+    const hallucinated = segments.filter((segment) => segment.kind === "hallucinated");
+    expect(hallucinated.map((segment) => segment.id)).toEqual(["Fixture.invented_lemma"]);
+    expect(hallucinated.every((segment) => !segment.clickable)).toBe(true);
+
+    const partial = verifyCitations(graph, "Only [Fixture.sorry_theorem].", {
+      strictTrust: true,
+    });
+    const chips = buildCitationChipGroups(partial);
+    expect(chips.verified[0]).toEqual({
+      id: "Fixture.sorry_theorem",
+      kind: "verified",
+      clickable: true,
+    });
+    expect(chips.unmentionedTrust.map((chip) => chip.id)).toContain("sorryAx");
+    expect(chips.unmentionedTrust.map((chip) => chip.id)).toContain("Fixture.shift_eq_axiom");
+    expect(chips.unmentionedTrust.every((chip) => chip.clickable)).toBe(true);
+    expect(chips.hallucinated).toEqual([]);
   });
 
   it("diffs two plans deterministically (tiers, declarations, trust boundaries)", () => {

@@ -27,8 +27,10 @@ import {
   findNodeById,
   type ProjectedGraph,
 } from "../graph/projection";
+import type { ReadingLens } from "../graph/plain";
 import type { ProgressCount } from "../graph/progress";
 import { semanticZoomFor } from "../graph/semanticZoom";
+import type { StoryWalkthrough } from "../graph/story";
 import { computeTraceHighlight, type TraceTone } from "../graph/trace";
 import {
   LayoutCancelledError,
@@ -47,6 +49,7 @@ import {
   FileNode,
   FolderContainerNode,
 } from "./LeanNodes";
+import { StoryBar } from "./StoryBar";
 import { TraceBar } from "./TraceBar";
 import type { LeanFlowEdge, LeanFlowNode } from "./flowTypes";
 
@@ -93,6 +96,13 @@ interface GraphCanvasProps {
   onDropFile: (file: File) => void;
   understoodIds: ReadonlySet<string>;
   progressByClusterId: Record<string, ProgressCount>;
+  lens: ReadingLens;
+  storyWalkthrough: StoryWalkthrough | null;
+  storyIndex: number | null;
+  onStoryPrev: () => void;
+  onStoryNext: () => void;
+  onStoryGoTo: (index: number) => void;
+  onStoryExit: () => void;
 }
 
 interface LaidOutState {
@@ -165,6 +175,13 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     onDropFile,
     understoodIds,
     progressByClusterId,
+    lens,
+    storyWalkthrough,
+    storyIndex,
+    onStoryPrev,
+    onStoryNext,
+    onStoryGoTo,
+    onStoryExit,
   },
   ref,
 ) {
@@ -175,6 +192,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   const [showSlowLayout, setShowSlowLayout] = useState(false);
   const requestIdRef = useRef(0);
   const pendingAnchorRef = useRef<PendingAnchor | null>(null);
+  const pendingFocusRef = useRef<string | null>(null);
   const lastFitResetKeyRef = useRef<string | null>(null);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const dragDepthRef = useRef(0);
@@ -219,6 +237,87 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     [laidOut, traceSelection],
   );
 
+  const storyStop = useMemo(() => {
+    if (!storyWalkthrough || storyIndex === null) return null;
+    return storyWalkthrough.stops[storyIndex] ?? null;
+  }, [storyIndex, storyWalkthrough]);
+
+  const storyFocusIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (!laidOut || !storyStop) return ids;
+    const displayProjected = laidOut.projected;
+    for (const graphId of storyStop.nodeIds) {
+      const representative = displayProjected.representativeByNodeId[graphId] ?? null;
+      if (representative) ids.add(representative);
+      else if (
+        displayProjected.nodes.some((node) => node.id === graphId) ||
+        displayProjected.containers.some((container) => container.id === graphId)
+      ) {
+        ids.add(graphId);
+      }
+    }
+    if (ids.size === 0) {
+      const targetGraphId = storyWalkthrough?.target ?? "";
+      const representative = displayProjected.representativeByNodeId[targetGraphId] ?? null;
+      if (representative) ids.add(representative);
+    }
+    return ids;
+  }, [laidOut, storyStop, storyWalkthrough]);
+
+  const storyActive = storyStop !== null && storyFocusIds.size > 0;
+  const storyFocusKey = `${resetKey}:${storyWalkthrough?.target ?? ""}:${storyIndex ?? "off"}:${
+    storyStop?.id ?? ""
+  }`;
+  const lastStoryFocusKeyRef = useRef<string | null>(null);
+
+  // Story Mode pans/focuses without re-running ELK: it only reads the existing
+  // layout geometry and adjusts the viewport.
+  useEffect(() => {
+    if (!laidOut || !nodesInitialized) return;
+    if (!storyStop || storyIndex === null || storyFocusIds.size === 0) {
+      lastStoryFocusKeyRef.current = null;
+      return;
+    }
+    if (lastStoryFocusKeyRef.current === storyFocusKey) return;
+    const centers = [...storyFocusIds]
+      .map((id) => {
+        const center = absoluteCenter(laidOut.layout, id);
+        if (!center) return null;
+        const place = laidOut.layout.nodes.find((node) => node.id === id);
+        if (!place) return null;
+        return {
+          x: center.x,
+          y: center.y,
+          width: place.width,
+          height: place.height,
+        };
+      })
+      .filter(
+        (rect): rect is { x: number; y: number; width: number; height: number } => rect !== null,
+      );
+    if (centers.length === 0) return;
+    lastStoryFocusKeyRef.current = storyFocusKey;
+    if (centers.length === 1) {
+      const rect = centers[0]!;
+      const zoomLevel = Math.min(1.25, Math.max(flow.getZoom(), 0.58));
+      void flow.setCenter(rect.x, rect.y, { zoom: zoomLevel, duration: 420 });
+      return;
+    }
+    const minX = Math.min(...centers.map((rect) => rect.x - rect.width / 2));
+    const minY = Math.min(...centers.map((rect) => rect.y - rect.height / 2));
+    const maxX = Math.max(...centers.map((rect) => rect.x + rect.width / 2));
+    const maxY = Math.max(...centers.map((rect) => rect.y + rect.height / 2));
+    void flow.fitBounds(
+      {
+        x: minX - 32,
+        y: minY - 32,
+        width: maxX - minX + 64,
+        height: maxY - minY + 64,
+      },
+      { padding: "18%", duration: 420 },
+    );
+  }, [flow, laidOut, nodesInitialized, storyFocusIds, storyFocusKey, storyIndex, storyStop]);
+
   const handleToggleCluster = useCallback(
     (clusterId: string) => {
       if (laidOut) {
@@ -246,9 +345,18 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
   const focusNode = useCallback(
     (id: string) => {
-      if (!laidOut) return;
+      if (!laidOut) {
+        pendingFocusRef.current = id;
+        return;
+      }
       const center = absoluteCenter(laidOut.layout, id);
-      if (!center) return;
+      if (!center) {
+        // The node may be inside a just-expanded chapter; retry after the next
+        // layout settles instead of dropping the navigation request.
+        pendingFocusRef.current = id;
+        return;
+      }
+      pendingFocusRef.current = null;
       const zoomLevel = Math.max(flow.getZoom(), 0.72);
       void flow.setCenter(center.x, center.y, { zoom: zoomLevel, duration: 320 });
     },
@@ -256,6 +364,17 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   );
 
   useImperativeHandle(ref, () => ({ fit, focusNode }), [fit, focusNode]);
+
+  useEffect(() => {
+    if (!laidOut || !nodesInitialized) return;
+    const id = pendingFocusRef.current;
+    if (!id) return;
+    const center = absoluteCenter(laidOut.layout, id);
+    if (!center) return;
+    pendingFocusRef.current = null;
+    const zoomLevel = Math.max(flow.getZoom(), 0.72);
+    void flow.setCenter(center.x, center.y, { zoom: zoomLevel, duration: 320 });
+  }, [flow, laidOut, nodesInitialized]);
 
   // One-time initial fit per graph switch; retry until the layout nodes have
   // measured dimensions in the React Flow store. Never called on expand/collapse.
@@ -313,6 +432,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     const highlightedNodes = new Set(traceHighlight.highlightedNodeIds);
     const upstream = new Set(traceHighlight.upstream);
     const downstream = new Set(traceHighlight.downstream);
+    const isDimmed = (id: string): boolean => {
+      if (storyActive && !storyFocusIds.has(id)) return true;
+      if (traceActive && !highlightedNodes.has(id)) return true;
+      return false;
+    };
+    const storyFocusFor = (id: string): boolean => storyActive && storyFocusIds.has(id);
 
     const traceToneFor = (id: string): TraceTone | null => {
       if (!traceActive) return null;
@@ -385,10 +510,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             projected: node,
             selected: selectedId === place.id,
             detail,
-            dimmed: traceActive && !highlightedNodes.has(place.id),
+            dimmed: isDimmed(place.id),
             traceTone: traceToneFor(place.id),
             onToggleCluster: handleToggleCluster,
             progress: progressByClusterId[node.id] ?? null,
+            lens,
+            storyFocus: storyFocusFor(place.id),
           },
         });
       } else if (place.kind === "file") {
@@ -405,8 +532,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             projected: node,
             selected: selectedId === place.id,
             detail,
-            dimmed: traceActive && !highlightedNodes.has(place.id),
+            dimmed: isDimmed(place.id),
             traceTone: traceToneFor(place.id),
+            storyFocus: storyFocusFor(place.id),
           },
         });
       } else {
@@ -423,9 +551,11 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             projected: node,
             selected: selectedId === place.id,
             detail,
-            dimmed: traceActive && !highlightedNodes.has(place.id),
+            dimmed: isDimmed(place.id),
             traceTone: traceToneFor(place.id),
             isUnderstood: node.node.role !== "step" && understoodIds.has(node.id),
+            lens,
+            storyFocus: storyFocusFor(place.id),
           },
         });
       }
@@ -435,9 +565,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     detail,
     handleToggleCluster,
     laidOut,
+    lens,
     onSelect,
     progressByClusterId,
     selectedId,
+    storyActive,
+    storyFocusIds,
     traceHighlight,
     understoodIds,
   ]);
@@ -448,8 +581,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     const traceActive = traceHighlight.mode !== "none";
     const highlightedEdges = new Set(traceHighlight.highlightedEdgeIds);
     return displayProjected.edges.map((edge) => {
-      const dimmed = traceActive && !highlightedEdges.has(edge.id);
-      const highlighted = traceActive && highlightedEdges.has(edge.id);
+      const storyEdgeFocus =
+        storyActive && (storyFocusIds.has(edge.from) || storyFocusIds.has(edge.to));
+      const dimmed =
+        (storyActive && !storyEdgeFocus) || (traceActive && !highlightedEdges.has(edge.id));
+      const highlighted =
+        (storyActive && storyEdgeFocus) || (traceActive && highlightedEdges.has(edge.id));
       return {
         id: edge.id,
         source: edge.from,
@@ -473,7 +610,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         },
       };
     });
-  }, [laidOut, traceHighlight]);
+  }, [laidOut, storyActive, storyFocusIds, traceHighlight]);
 
   const handlePaneClick = useCallback(() => {
     onSelect(null);
@@ -609,14 +746,16 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           bgColor="#eef2f8"
         />
         <Controls showInteractive={false} position="bottom-left" />
-        <MiniMap
-          pannable
-          zoomable
-          position="bottom-right"
-          nodeColor={minimapNodeColor}
-          nodeStrokeWidth={2}
-          maskColor="rgba(238, 242, 248, 0.78)"
-        />
+        {storyIndex === null ? (
+          <MiniMap
+            pannable
+            zoomable
+            position="bottom-right"
+            nodeColor={minimapNodeColor}
+            nodeStrokeWidth={2}
+            maskColor="rgba(238, 242, 248, 0.78)"
+          />
+        ) : null}
         <GraphLegendPanel />
         <Panel position="top-left" className="canvas-hud-panel">
           <ZoomHud />
@@ -632,7 +771,18 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             </button>
           ) : null}
         </Panel>
-        {traceMode || traceSelection.length > 0 ? (
+        {storyIndex !== null && storyWalkthrough ? (
+          <Panel position="bottom-center" className="story-bar-panel">
+            <StoryBar
+              walkthrough={storyWalkthrough}
+              index={storyIndex}
+              onPrev={onStoryPrev}
+              onNext={onStoryNext}
+              onGoTo={onStoryGoTo}
+              onExit={onStoryExit}
+            />
+          </Panel>
+        ) : traceMode || traceSelection.length > 0 ? (
           <Panel position="bottom-center" className="trace-bar-panel">
             <TraceBar
               traceMode={traceMode}

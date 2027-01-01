@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import type { LayerMode, ProjectedGraph } from "../graph/projection";
+import type { ReadingLens } from "../graph/plain";
 import type { ProgressSummary } from "../graph/progress";
 
 export interface GraphOption {
@@ -39,6 +40,10 @@ interface ToolbarProps {
   onResetProgress: () => void;
   fileFilter: string | null;
   onClearFileFilter: () => void;
+  lens: ReadingLens;
+  onLensChange: (lens: ReadingLens) => void;
+  storyActive: boolean;
+  onStoryToggle: () => void;
 }
 
 const LAYERS: { value: LayerMode; label: string; hint: string }[] = [
@@ -80,6 +85,10 @@ export function Toolbar({
   onResetProgress,
   fileFilter,
   onClearFileFilter,
+  lens,
+  onLensChange,
+  storyActive,
+  onStoryToggle,
 }: ToolbarProps) {
   const { stats, warnings } = projected;
   const filesMode = projected.layer === "files";
@@ -334,6 +343,15 @@ export function Toolbar({
         </button>
         <button
           type="button"
+          className={`action-button story-toggle ${storyActive ? "is-active" : ""}`}
+          aria-pressed={storyActive}
+          title="Story Mode — guided step-by-step walkthrough of the proof"
+          onClick={onStoryToggle}
+        >
+          Story
+        </button>
+        <button
+          type="button"
           className={`action-button ${briefOpen ? "is-active" : ""}`}
           aria-pressed={briefOpen}
           title={briefOpen ? "Hide Proof Brief drawer" : "Show Proof Brief drawer"}
@@ -350,6 +368,30 @@ export function Toolbar({
         >
           Inspector
         </button>
+      </div>
+
+      <div className="toolbar-group toolbar-lens-group">
+        <span className="control-label">Reading</span>
+        <div className="segmented lens-segmented" role="group" aria-label="Reading lens">
+          <button
+            type="button"
+            className={`segmented-button ${lens === "plain" ? "is-active" : ""}`}
+            aria-pressed={lens === "plain"}
+            title="Plain reading lens — simplified for reading; exact Lean stays available"
+            onClick={() => onLensChange("plain")}
+          >
+            Plain
+          </button>
+          <button
+            type="button"
+            className={`segmented-button ${lens === "lean" ? "is-active" : ""}`}
+            aria-pressed={lens === "lean"}
+            title="Lean reading lens — exact Lean statements and metadata"
+            onClick={() => onLensChange("lean")}
+          >
+            Lean
+          </button>
+        </div>
       </div>
 
       <div className="toolbar-stats">

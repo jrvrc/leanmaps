@@ -4,13 +4,13 @@ A deterministic, zero-LLM "Google Maps" visualizer for Lean 4 proofs.
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Lean 4.37.1](https://img.shields.io/badge/Lean-4.37.1-8b5cf6.svg)](examples/lean-toolchain)
-[![Release: v0.5.0](https://img.shields.io/badge/Release-v0.5.0-brightgreen.svg)](#current-scope--roadmap)
+[![Release: v0.6.0](https://img.shields.io/badge/Release-v0.6.0-brightgreen.svg)](#current-scope--roadmap)
 
 ![proofzoom animated walkthrough — expanding chapters, semantic zoom, inspector and trace mode](docs/assets/demo.gif)
 
 [Static screenshot (2560×1440)](docs/assets/screenshot.png) · Featured demo: `Sqrt2.irrational_sqrt_two` from [`examples/`](examples/)
 
-`proofzoom` extracts a Lean 4 theorem's transitive project dependencies and internal proof steps into one deterministic JSON graph or a lazy sharded tile bundle, then renders it as an interactive, multi-resolution map. v0.5.0 adds a deterministic **DuckDB + Parquet offline index** and a **Proof Brief / L−1 abstraction layer** (budgeted representation tiers, bottom-up map-reduce, and a citation-verification firewall). Given the same Lean sources and target declaration, the extractor and indexer emit byte-identical outputs; there are no runtime LLM calls, summaries, or network dependencies.
+`proofzoom` extracts a Lean 4 theorem's transitive project dependencies and internal proof steps into one deterministic JSON graph or a lazy sharded tile bundle, then renders it as an interactive, multi-resolution map. v0.6.0 adds the deterministic **"understandable by anyone" layer**: a Plain reading lens with inline glossary, a guided **Story Mode** walkthrough, proof-shape mini-diagrams, and a verified non-mathematician Brief preset. v0.5.0 introduced the **DuckDB + Parquet offline index** and the **Proof Brief / L−1 abstraction layer**. Given the same Lean sources and target declaration, the extractor and indexer emit byte-identical outputs; there are no runtime LLM calls, summaries, or network dependencies.
 
 ## Try it live
 
@@ -37,7 +37,17 @@ To publish your fork's copy, enable **GitHub Pages → Source: GitHub Actions** 
 - **Trace / Directions mode**: click one node for upstream/downstream dependency cones, or two nodes for a shortest dependency path with a compact Directions bar.
 - **Deterministic node comprehension**: role summaries, canonical Given/Proves signature splits, source snippets, and before/after proof-state diffs are derived from source and Lean `InfoTree` data — no generated prose.
 
-## What's new in v0.5.0
+## What's new in v0.6.0
+
+- **Plain reading lens (`Plain` / `Lean` toolbar toggle, persisted in `localStorage`)**: a pure, deterministic rule engine ([`web/src/graph/plain.ts`](web/src/graph/plain.ts)) rewrites common Lean notation (`∀`, `∃`, `→`, `↔`, `¬`, `∧`, `∨`, `≠`, `≤`, `≥`, `∣`, `⊢`, `rfl`, `Nat`/`Int`/`Bool`/`Prop`/`Type`/`List` binders, …) into everyday English while keeping exact identifiers verbatim and always labeling it *"Simplified for reading — exact Lean shown below / on toggle"*. Trust boundaries get plain explanations: verified → *"Fully checked by Lean"*, `sorry`/`sorryAx` → *"Contains an unfinished gap (`sorry`)"*, non-standard `axiom` → *"Relies on an unproven assumption (`axiom`)"*, `native_decide` → *"Trusts the compiler instead of a step-by-step proof"*. Plain summaries appear above raw Lean in the inspector, on chapter cards, and in Story Mode.
+- **Hover/click inline glossary**: key symbols and tactics (`∀`, `∃`, `→`, `↔`, `¬`, `∣`, `⊢`, `rfl`, `sorry`, `axiom`, `native_decide`, `omega`, `simp`, `induction`, `cases`, …) show a crisp one-sentence meaning without any external dependency.
+- **Proof-shape detection + inline SVG analogies ([`web/src/graph/proofShape.ts`](web/src/graph/proofShape.ts))**: deterministically classifies declarations/steps/chapters as induction (dominoes), contradiction (fork + dead end), cases (branching checks), calc (stepping stones), automation (calculator pill), or direct — rendered as tiny pure inline SVGs with a trust traffic-light.
+- **Story Mode guided walkthrough ([`web/src/graph/story.ts`](web/src/graph/story.ts) + `StoryBar.tsx`)**: turns the DAG into a deterministic linear museum audio-guide: **The Question → The Cast of Characters → The Plot Beats → The Turning Point → The Audit Check**, with progress dots, `◀ Prev` / `Next ▶`, `Exit`, keyboard `←` / `→` / `Escape`, and shareable `?lens=plain&story=<index>` URL parameters (validated/clamped). Stops smoothly highlight/focus the relevant map nodes without re-running ELK layout.
+- **Verified Non-Mathematician Story preset in the Brief drawer**: an Audience selector (`Standard` / `Non-mathematician`) formats `brief.md` to instruct the user's chosen external LLM to use everyday analogies, zero undefined jargon, and cite `[node.id]` for every claim and trust-boundary item — while preserving `<untrusted_lean_source>` fencing and exact pruning accounting. The **Verify citations** view now renders verified `[node.id]` citations as clickable chips that jump/select the node on the map, while hallucinated IDs and unmentioned trust nodes light up in red/amber.
+- **Zero new runtime dependencies, no graph schema change**: works on v1.1–v3.0 JSON, `.json.gz`, and `bundle/` directories; everything deterministic and offline, Apache-2.0.
+- **Refreshed demo assets**: updated `docs/assets/demo.gif` and `docs/assets/screenshot.png` show the clean proofzoom map, expanded `Sqrt2`, Plain lens, and Story Mode walkthrough. Live demo: **https://jrvrc.github.io/proofzoom/**
+
+### Previously in v0.5.0
 
 - **Streaming Phase-1 export (`--stream-ndjson <dir>`)**: `.olean`-only, low-memory canonical NDJSON (`nodes.ndjson`, integer-indexed `edges.ndjson`, `clusters.ndjson`, `modules.ndjson`, `meta.json`) so huge multi-module proofs never buffer one giant JSON document. Trust flags (`usesNativeDecide` / `hasSorry` / non-standard axioms) are identical to v0.4.0.
 - **DuckDB + Parquet offline index (`index/proofzoom-index`)**: optional MIT-licensed stack — Python 3 + the `duckdb==2.0.1` wheel (single prebuilt install, no C++/Rust rebuild). Ingests NDJSON streams, v0.4.0 bundles, or single `.json[.gz]` into deterministic compressed Parquet (`nodes.parquet`, `edges.parquet`, `clusters.parquet`, `modules.parquet`), `meta.json`, and an indexed `index.duckdb`; supports out-of-core `--memory-limit` / `--temp-dir` and indexed `stats`, `slice` (`backward` | `forward` | `both`), shortest `path`, and `trust-report` with paths back to the target.
@@ -154,7 +164,7 @@ env:
   THEOREM: "MyProject.main_theorem"  # TODO: your fully qualified target declaration
   PROJECT_DIR: "."                   # TODO: path to your Lake project
   PROOFZOOM_REPO: "jrvrc/proofzoom"
-  PROOFZOOM_REF: "v0.5.0"
+  PROOFZOOM_REF: "v0.6.0"
 ```
 
 The workflow checks that your project's `lean-toolchain` matches proofzoom's pinned Lean version (currently `leanprover/lean4:v4.37.1`), builds your project and the extractor, emits a deterministic `graph.json.gz` and sharded `bundle/`, builds the viewer with relative asset paths, and publishes them to Pages. The generated landing page opens the viewer directly with `?bundle=<bundle/>` (single-file `?source=<graph.json.gz>` also remains available).
@@ -177,7 +187,7 @@ lake exe proofzoom --version
 - `--bundle-dir <dir>`: additionally emit a byte-identical sharded tile bundle (`manifest.json`, `skeleton.json.gz`, `details/<module-slug>.json.gz`). Validation: `pnpm --dir web run validate-schema <dir>`.
 - `--stream-ndjson <dir>`: `.olean`-only Phase-1 streaming export (`nodes.ndjson`, integer-indexed `edges.ndjson`, `clusters.ndjson`, `modules.ndjson`, `meta.json`) for the offline indexer; never runs Phase-2 step workers. All files are byte-identical across repeated runs.
 - `scripts/extract.sh <target-dir> <TheoremName> [...]`: detects the target's `lean-toolchain`, stages/builds the extractor under `<target>/.lake/proofzoom-extractor`, and forwards output flags without modifying tracked files. Mismatches warn clearly; `--use-target-toolchain` is an experimental opt-in. Tested with Lean `v4.37.1` (and Mathlib4 `v4.37.1` cache oleans).
-- `--version`: prints `proofzoom 0.5.0`.
+- `--version`: prints `proofzoom 0.6.0`.
 
 ### Offline index & Proof Brief CLI (`index/proofzoom-index`)
 
@@ -220,7 +230,10 @@ proofzoom-index diff <a> <b> [--format json|text] [--exit-code]
 - **Find**: quickly focus a visible declaration or chapter from the toolbar.
 - **Trace / Directions**: turn on `Trace` (or Shift-click anytime) to highlight one node's dependency cones, or click two nodes for the shortest directed path.
 - **Inspector**: role summary, canonical `Given` / `Proves` signature split, raw statement, definition/source excerpt, clickable L3 proof-step chips, before/after proof-state diff for selected steps, deterministic prominence breakdown, chapter metadata/members, clickable incoming/outgoing edge chips, file declaration lists in Files mode, and optional local source-path copy / VS Code links when a workspace root is supplied.
-- **Brief drawer**: the toolbar **Brief** button opens the Pure TypeScript Proof Brief panel (no DuckDB or LLM required for loaded JSON/bundles): token budget (`2k`/`4k`/`8k`/`16k`), modes `Skeleton` / `Full` / `Trust audit` / `Slice from selected node`, live pruning accounting bar + trust preservation, rendered Markdown preview, **Copy brief.md**, **Download brief.md**, and a live **Verify citations** box that highlights verified vs. hallucinated Lean IDs and flags unmentioned trust nodes against the loaded proof graph.
+- **Plain reading lens & glossary**: `Plain` / `Lean` toolbar toggle persists in `localStorage`; plain summaries, trust-boundary explanations, glossary popovers, and deterministic rule rewriting work on all legacy graphs.
+- **Proof-shape mini-diagrams**: inspector and Story Mode show inline SVG analogies (dominoes, contradiction fork, branching cases, calc stepping stones, automation calculator, trust traffic-light).
+- **Story Mode**: guided walkthrough stops (Question → Cast → Plot Beats → Turning Point → Audit Check) with floating `StoryBar`, keyboard shortcuts, map highlight/focus without ELK re-layout, and `?lens=plain&story=<index>` share links.
+- **Brief drawer**: the toolbar **Brief** button opens the Pure TypeScript Proof Brief panel (no DuckDB or LLM required for loaded JSON/bundles): token budget (`2k`/`4k`/`8k`/`16k`), modes `Skeleton` / `Full` / `Trust audit` / `Slice from selected node`, **Audience** `Standard` / `Non-mathematician` preset, live pruning accounting bar + trust preservation, rendered Markdown preview, **Copy brief.md**, **Download brief.md**, and a live **Verify citations** box whose verified `[node.id]` chips jump/select the node on the map while highlighting hallucinated IDs and unmentioned trust nodes in red/amber.
 - **Schema compatibility**: accepts v1.1.0–v1.3.0 legacy graphs (normalizing `boundaryEdges` to compact counts), v2.0.0 graphs (defaulting missing trust flags to false), and current v3.0.0 graphs with L3 step data, compact `boundaryCounts`, and trust-boundary flags.
 
 ## Determinism & guarantees
@@ -234,9 +247,11 @@ proofzoom-index diff <a> <b> [--format json|text] [--exit-code]
 - **Byte-identical offline index/brief**: streaming NDJSON, compressed Parquet tables, `meta.json`, `stats`/`slice`/`trust-report`/`check-citations` outputs, `plan.json`/`brief.md`, and map-reduce leaves/reduce are byte-identical across repeated runs on identical inputs. `index.duckdb` is logically canonical and used for indexed queries, but DuckDB's binary file contains internal database metadata and is not byte-identical across fresh files.
 - **Untrusted-text fencing**: raw snippets/comments in `brief.md` (CLI and browser) are wrapped in balanced `<untrusted_lean_source>` fences with fence-like tags escaped, so untrusted AI-generated Lean comments cannot inject instructions into downstream LLMs.
 
-## Current scope & Roadmap (v0.5.0)
+## Current scope & Roadmap (v0.6.0)
 
-**Current v0.5.0 scope**
+**Current v0.6.0 scope**
+
+- The Plain lens, glossary, proof-shape diagrams, and Story Mode are pure deterministic TypeScript helpers with unit tests; no LLM calls or network dependencies are introduced. The Brief drawer remains lazy-loaded, and Story Mode viewport highlighting avoids ELK re-layouts.
 
 - Lean extraction stays focused on projects matching the pinned `v4.37.1` toolchain (bundled examples/fixtures have no external dependencies). `--stream-ndjson` is a Phase-1 `.olean`-only export; `--with-steps` keeps the isolated per-module worker path.
 - The offline indexer is optional Python tooling (`duckdb==2.0.1`, MIT) and runs completely locally with zero network/LLM calls; Parquet + `meta.json` + queries/briefs are deterministic, while DuckDB's own binary file header is not byte-stable.
@@ -245,7 +260,7 @@ proofzoom-index diff <a> <b> [--format json|text] [--exit-code]
 
 **Roadmap**
 
-- v0.6.0: DuckDB-Wasm querying remote Parquet/HTTP-range shards (plus precomputed CI layout tiles and an optional Canvas/WebGL satellite view for 50k–100k+ declarations), building on [`docs/SCALE_1M.md`](docs/SCALE_1M.md).
+- DuckDB-Wasm querying remote Parquet/HTTP-range shards (plus precomputed CI layout tiles and an optional Canvas/WebGL satellite view for 50k–100k+ declarations), building on [`docs/SCALE_1M.md`](docs/SCALE_1M.md).
 - Broader Lean toolchain-version coverage, richer deterministic tactic/automation explanations, and cross-revision proof diffing.
 
 ## Contributing & License
