@@ -3465,3 +3465,192 @@ body,
     width: 320px;
   }
 }
+
+/* ==========================================================================
+   Cartography polish: compact cards, clean chapters, flattened pass-throughs
+   ========================================================================== */
+
+/* Keep all edges behind every card, container header and progress badge. */
+.react-flow__edges {
+  z-index: 0 !important;
+}
+
+.react-flow__edgelabel-renderer {
+  z-index: 1 !important;
+}
+
+.react-flow__nodes {
+  z-index: 2 !important;
+}
+
+.react-flow__node.cluster-container-flow-node {
+  z-index: 0 !important;
+}
+
+.cluster-container-node {
+  border-width: 1px;
+  border-style: solid;
+  border-color: rgba(79, 70, 229, 0.16);
+  background: rgba(79, 70, 229, 0.015);
+  border-radius: 12px;
+}
+
+.cluster-container-node.is-root {
+  border-color: rgba(67, 56, 202, 0.18);
+  background: rgba(67, 56, 202, 0.012);
+}
+
+.cluster-container-node.is-nested {
+  border-color: rgba(124, 58, 237, 0.14);
+  background: rgba(124, 58, 237, 0.012);
+}
+
+.cluster-container-node.is-passthrough {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.cluster-container-header {
+  top: 5px;
+  left: 7px;
+  right: 7px;
+  min-height: 22px;
+  padding: 2px 6px;
+  gap: 4px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: none;
+  z-index: 3;
+}
+
+.cluster-container-node.is-passthrough .cluster-container-header {
+  min-height: 19px;
+  padding: 1px 5px;
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(148, 163, 184, 0.2);
+  opacity: 0.94;
+}
+
+.cluster-container-node.is-root .cluster-container-header {
+  border-color: rgba(129, 140, 248, 0.32);
+  background: rgba(255, 255, 255, 0.97);
+}
+
+.cluster-container-node.is-passthrough .cluster-container-header .member-chip,
+.cluster-container-node.is-passthrough .cluster-container-header .progress-suffix {
+  display: none;
+}
+
+.cluster-container-header .role-chip,
+.cluster-container-header .prominence-chip {
+  display: none;
+}
+
+.container-expander {
+  font-size: 9px;
+}
+
+.container-label {
+  font-size: 10.1px;
+  font-weight: 700;
+  color: #5b21b6;
+}
+
+.container-meta {
+  font-size: 7.8px;
+  padding: 0 4px;
+}
+
+.part-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 7.6px;
+  font-weight: 700;
+  white-space: nowrap;
+  line-height: 1.4;
+}
+
+/* Compact, tightly packed cards. */
+.lean-node {
+  padding: 6px 8px 5px 10px;
+  gap: 3px;
+  border-radius: 8px;
+}
+
+.lean-node-name {
+  font-size: 11.4px;
+  line-height: 1.2;
+}
+
+.lean-node-footer {
+  margin-top: 0;
+}
+
+.cluster-node-footer {
+  margin-top: 0;
+}
+
+.node-short-hint {
+  font-size: 8px;
+  line-height: 1.2;
+}
+
+.cluster-subtitle {
+  color: #6d28d9;
+  opacity: 0.82;
+}
+
+.node-statement-preview {
+  font-size: 8.1px;
+  line-height: 1.22;
+  padding: 2px 4px;
+  border-radius: 4px;
+  -webkit-line-clamp: 1;
+}
+
+.lean-node.zoom-compact {
+  padding-top: 7px;
+}
+
+.lean-node.zoom-minimal {
+  padding-top: 6px;
+  gap: 3px;
+}
+
+.cluster-toggle {
+  font-size: 8.2px;
+  padding: 1px 5px;
+  line-height: 1.3;
+}
+
+.progress-chip {
+  font-size: 7.8px;
+  padding: 0 4px;
+  line-height: 1.4;
+}
+
+.member-chip,
+.role-chip,
+.badge {
+  line-height: 1.3;
+}
+
+/* Edge badges and subtle non-highlighted strokes. */
+.edge-count-badge {
+  font-size: 8px;
+  padding: 0 4px;
+  line-height: 1.35;
+  opacity: 0.92;
+}
+
+.edge-count-badge.is-bundled {
+  background: #eff6ff;
+  border-width: 1px;
+}

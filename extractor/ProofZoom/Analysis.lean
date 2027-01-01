@@ -10,8 +10,10 @@ namespace ProofZoom.Analysis
 def analyze (g : Graph) : Graph :=
   let g := TransitiveReduction.markTransitiveEdges g
   let di := Dominators.build g
-  let g := Clusters.apply g di
+  -- Prominence must be available before synthetic chapter groups are named, so
+  -- grouped chapters can pick their top non-plumbing lemmas deterministically.
   let g := Prominence.apply g di
+  let g := Clusters.apply g di
   let graphMeta : GraphMeta := {
     g.metaInfo with
     nodeCount := g.nodes.size

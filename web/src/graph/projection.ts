@@ -1,4 +1,10 @@
 import type { Cluster, Graph, GraphEdge, GraphNode } from "../types";
+import {
+  chapterSubtitle,
+  displayClusterLabel,
+  partLabelFromClusterId,
+} from "./display";
+import { isTrackableNode } from "./progress";
 
 export type MapLayerMode = "proof" | "statement" | "both";
 export type LayerMode = MapLayerMode | "files";
@@ -64,6 +70,8 @@ export interface ProjectedDeclarationNode {
   containsNativeDecide: boolean;
 }
 
+export type ReadableUnit = "lemma" | "lemmas" | "key";
+
 export interface ProjectedClusterSummaryNode {
   id: string;
   kind: "cluster-summary";
@@ -72,7 +80,11 @@ export interface ProjectedClusterSummaryNode {
   rootId: string;
   rootNode: GraphNode | null;
   label: string;
+  partLabel: string | null;
+  subtitle: string;
   memberCount: number;
+  readableCount: number;
+  readableUnit: ReadableUnit;
   prominence: number;
   containsSorry: boolean;
   containsNonStandardAxiom: boolean;
@@ -111,8 +123,13 @@ export interface ProjectedContainer {
   rootId: string;
   rootNode: GraphNode | null;
   label: string;
+  partLabel: string | null;
   depth: number;
   memberCount: number;
+  readableCount: number;
+  readableUnit: ReadableUnit;
+  /** Purely a pass-through wrapper around a single visible child cluster. */
+  passThrough: boolean;
   prominence: number;
   containsSorry: boolean;
   containsNonStandardAxiom: boolean;
@@ -356,6 +373,38 @@ export function projectGraph(options: ProjectionOptions): ProjectedGraph {
   for (const cluster of clusters) clusterMap.set(cluster.id, cluster);
   const childrenByParent = buildChildrenByParent(clusters);
 
+  const clusterInfoById = new Map<
+    string,
+    {
+      label: string;
+      partLabel: string | null;
+      subtitle: string;
+      readableCount: number;
+      readableUnit: ReadableUnit;
+    }
+  >();
+  for (const cluster of clusters) {
+    const trackable = cluster.memberIds
+      .map((id) => nodeMap.get(id))
+      .filter((node): node is GraphNode => Boolean(node))
+      .filter(isTrackableNode);
+    const allLemmas =
+      trackable.length > 0 &&
+      trackable.every((node) => node.role === "theorem" || node.role === "lemma");
+    const readableUnit: ReadableUnit = allLemmas
+      ? trackable.length === 1
+        ? "lemma"
+        : "lemmas"
+      : "key";
+    clusterInfoById.set(cluster.id, {
+      label: displayClusterLabel(cluster, nodeMap),
+      partLabel: partLabelFromClusterId(cluster.id),
+      subtitle: chapterSubtitle(cluster, nodeMap),
+      readableCount: trackable.length,
+      readableUnit,
+    });
+  }
+
   // Deepest chapter owning each node.
   const deepestClusterByNode = new Map<string, Cluster>();
   for (const cluster of clusters) {
@@ -430,6 +479,7 @@ export function projectGraph(options: ProjectionOptions): ProjectedGraph {
 
   const emitClusterSummary = (cluster: Cluster, parentContainerId: string | null) => {
     const rootNode = nodeMap.get(cluster.rootId) ?? null;
+    const info = clusterInfoById.get(cluster.id)!;
     const projected: ProjectedClusterSummaryNode = {
       id: cluster.id,
       kind: "cluster-summary",
@@ -437,8 +487,12 @@ export function projectGraph(options: ProjectionOptions): ProjectedGraph {
       cluster,
       rootId: cluster.rootId,
       rootNode,
-      label: cluster.label,
+      label: info.label,
+      partLabel: info.partLabel,
+      subtitle: info.subtitle,
       memberCount: cluster.memberIds.length,
+      readableCount: info.readableCount,
+      readableUnit: info.readableUnit,
       prominence: rootNode?.prominence ?? 0,
       containsSorry: cluster.containsSorry,
       containsNonStandardAxiom: cluster.containsNonStandardAxiom,
@@ -454,6 +508,7 @@ export function projectGraph(options: ProjectionOptions): ProjectedGraph {
     if (!isClusterVisible(cluster, visibleNodeIds)) return;
     if (expandedSet.has(cluster.id)) {
       const rootNode = nodeMap.get(cluster.rootId) ?? null;
+      const info = clusterInfoById.get(cluster.id)!;
       containers.push({
         id: cluster.id,
         kind: "cluster-container",
@@ -461,9 +516,13 @@ export function projectGraph(options: ProjectionOptions): ProjectedGraph {
         parentContainerId,
         rootId: cluster.rootId,
         rootNode,
-        label: cluster.label,
+        label: info.label,
+        partLabel: info.partLabel,
         depth: cluster.depth,
         memberCount: cluster.memberIds.length,
+        readableCount: info.readableCount,
+        readableUnit: info.readableUnit,
+        passThrough: false,
         prominence: rootNode?.prominence ?? 0,
         containsSorry: cluster.containsSorry,
         containsNonStandardAxiom: cluster.containsNonStandardAxiom,
@@ -497,6 +556,31 @@ export function projectGraph(options: ProjectionOptions): ProjectedGraph {
     if (deepestClusterByNode.has(node.id)) continue;
     if (!visibleNodeIds.has(node.id)) continue;
     emitDeclaration(node, null);
+  }
+
+  // Detect purely single-child pass-through wrappers after visibility filtering
+  // and expansion, so the viewer can flatten their redundant dashed frame while
+  // retaining exact boundaries and expand/collapse controls.
+  const directNodesByContainer = new Map<string, ProjectedNode[]>();
+  const directContainersByContainer = new Map<string, ProjectedContainer[]>();
+  for (const node of projectedNodes) {
+    if (!node.parentContainerId) continue;
+    const list = directNodesByContainer.get(node.parentContainerId) ?? [];
+    list.push(node);
+    directNodesByContainer.set(node.parentContainerId, list);
+  }
+  for (const container of containers) {
+    if (!container.parentContainerId) continue;
+    const list = directContainersByContainer.get(container.parentContainerId) ?? [];
+    list.push(container);
+    directContainersByContainer.set(container.parentContainerId, list);
+  }
+  for (const container of containers) {
+    const childNodes = directNodesByContainer.get(container.id) ?? [];
+    const childContainers = directContainersByContainer.get(container.id) ?? [];
+    // A container with exactly one visible child (a declaration card or a
+    // nested chapter cluster) is a redundant pass-through wrapper.
+    container.passThrough = childNodes.length + childContainers.length === 1;
   }
 
   projectedNodes.sort((a, b) => compareStrings(a.id, b.id));

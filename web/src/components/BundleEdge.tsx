@@ -33,11 +33,10 @@ function BundleEdgeImpl({
   });
 
   const color = EDGE_COLORS[projected.kind];
-  const baseWidth = 1.5 + Math.min(3.2, Math.log2(Math.max(1, projected.count)) * 0.95);
-  const width = highlighted ? baseWidth + 0.9 : baseWidth;
-  const isClusterEdge =
-    projected.sourceIsCluster || projected.targetIsCluster || projected.isFileEdge === true;
-  const showBadge = projected.count > 1 || isClusterEdge;
+  const baseWidth =
+    1.1 + Math.min(2.4, Math.log2(Math.max(1, projected.count)) * 0.7);
+  const width = highlighted ? baseWidth + 1.0 : baseWidth;
+  const showBadge = projected.count > 1;
   const strokeDasharray = projected.kind === "type" ? "7 5" : undefined;
   const directionLabel =
     projected.count > 1
@@ -47,12 +46,12 @@ function BundleEdgeImpl({
     projected.hasTransitive ? ` (${projected.transitiveCount} transitive)` : ""
   }\n${projected.edgeIds.join("\n")}`;
   const opacity = dimmed
-    ? 0.12
+    ? 0.1
     : highlighted
       ? 1
       : projected.hasTransitive && projected.count === projected.transitiveCount
-        ? 0.55
-        : 0.88;
+        ? 0.32
+        : 0.5;
 
   return (
     <>

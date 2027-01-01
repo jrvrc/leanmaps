@@ -1,5 +1,6 @@
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { memo, type MouseEvent } from "react";
+import { shortDisplayName } from "../graph/display";
 import { statementPreview } from "../graph/semanticZoom";
 import { ROLE_CLASS, ROLE_LABELS } from "../theme";
 import type { LeanFlowNode } from "./flowTypes";
@@ -47,6 +48,7 @@ function DeclarationNodeImpl({ data, selected }: NodeProps<LeanFlowNode>) {
   const node = projected.node;
   const isSelected = selected || data.selected;
   const roleClass = ROLE_CLASS[node.role];
+  const displayName = shortDisplayName(node.name, node.module);
   const tooltip = `${node.name}\nrole: ${node.role} · prominence ${node.prominence}\n${node.statement}`;
   const shortHint = node.source
     ? `${node.source.file}:${node.source.startLine}`
@@ -137,7 +139,7 @@ function DeclarationNodeImpl({ data, selected }: NodeProps<LeanFlowNode>) {
       </div>
 
       <div className="lean-node-name" title={node.name}>
-        {node.name}
+        {displayName}
       </div>
 
       <div className="node-short-hint" title={shortHint}>
@@ -176,7 +178,7 @@ function ClusterSummaryNodeImpl({ data, selected }: NodeProps<LeanFlowNode>) {
       ]
         .filter(Boolean)
         .join(" ")}
-      title={`Chapter cluster: ${projected.label}\n${projected.memberCount} declarations folded\nDouble-click to expand`}
+      title={`Chapter cluster: ${projected.cluster.label}\n${projected.memberCount} total declarations incl. externals, plumbing & steps\nDouble-click to expand`}
       onDoubleClick={(event) => {
         event.stopPropagation();
         onToggleCluster(projected.id);
@@ -187,7 +189,17 @@ function ClusterSummaryNodeImpl({ data, selected }: NodeProps<LeanFlowNode>) {
 
       <div className="lean-node-topline">
         <span className="role-chip role-cluster">chapter</span>
-        <span className="member-chip">{projected.memberCount} decls</span>
+        <span
+          className="member-chip"
+          title={`${projected.memberCount} total incl. externals, plumbing & steps`}
+        >
+          {projected.readableCount} {projected.readableUnit}
+        </span>
+        {projected.partLabel ? (
+          <span className="part-chip" title={projected.partLabel}>
+            {projected.partLabel}
+          </span>
+        ) : null}
         <span className="prominence-chip" title="Root declaration prominence (0..1000)">
           P {projected.prominence}
         </span>
@@ -199,17 +211,19 @@ function ClusterSummaryNodeImpl({ data, selected }: NodeProps<LeanFlowNode>) {
         />
       </div>
 
-      <div className="lean-node-name cluster-label" title={projected.label}>
+      <div className="lean-node-name cluster-label" title={projected.cluster.label}>
         {projected.label}
       </div>
 
-      <div className="node-short-hint">double-click or expand to inspect</div>
+      <div className="node-short-hint cluster-subtitle" title={projected.subtitle}>
+        {projected.subtitle}
+      </div>
 
       <div className="cluster-node-footer">
         {progress && progress.total > 0 ? (
           <span
             className="progress-chip"
-            title={`${progress.done} of ${progress.total} declarations in this chapter marked understood`}
+            title={`${progress.done} of ${progress.total} readable/visible declarations in this chapter marked understood`}
           >
             {progress.done}/{progress.total} understood
           </span>
@@ -237,7 +251,9 @@ function ClusterContainerNodeImpl({ data }: NodeProps<LeanFlowNode>) {
 
   return (
     <div
-      className={`cluster-container-node ${isRoot ? "is-root" : "is-nested"} zoom-${detail}`}
+      className={`cluster-container-node ${isRoot ? "is-root" : "is-nested"} ${
+        projected.passThrough ? "is-passthrough" : ""
+      } zoom-${detail}`}
     >
       <div
         className="cluster-container-header"
@@ -256,13 +272,24 @@ function ClusterContainerNodeImpl({ data }: NodeProps<LeanFlowNode>) {
         </span>
         <span className="role-chip role-cluster">chapter</span>
         <span className="container-label">{projected.label}</span>
-        <span className="container-meta member-chip">{projected.memberCount} decls</span>
+        <span
+          className="container-meta member-chip"
+          title={`${projected.memberCount} total incl. externals, plumbing & steps`}
+        >
+          {projected.readableCount} {projected.readableUnit}
+        </span>
+        {projected.partLabel ? (
+          <span className="container-meta part-chip" title={projected.partLabel}>
+            {projected.partLabel}
+          </span>
+        ) : null}
         {progress && progress.total > 0 ? (
           <span
             className="container-meta progress-chip"
-            title={`${progress.done} of ${progress.total} declarations in this chapter marked understood`}
+            title={`${progress.done} of ${progress.total} readable/visible declarations in this chapter marked understood`}
           >
-            {progress.done}/{progress.total} understood
+            {progress.done}/{progress.total}
+            <span className="progress-suffix"> understood</span>
           </span>
         ) : null}
         <span className="container-meta prominence-chip">P {projected.prominence}</span>

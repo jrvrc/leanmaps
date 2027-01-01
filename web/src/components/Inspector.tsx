@@ -7,6 +7,7 @@ import {
   type ProjectedFolderContainer,
   type ProjectedGraph,
 } from "../graph/projection";
+import { displayClusterLabel } from "../graph/display";
 import { isTrackableNode } from "../graph/progress";
 import { summarizeNode } from "../graph/roleSummary";
 import { toSignatureView } from "../graph/signatureFormat";
@@ -692,10 +693,13 @@ function ClusterInspector({
 }) {
   const outgoing = projected.edges.filter((edge) => edge.from === clusterId);
   const incoming = projected.edges.filter((edge) => edge.to === clusterId);
-  const rootNode = graph.nodes.find((node) => node.id === cluster.rootId) ?? null;
+  const nodeMap = new Map(graph.nodes.map((node) => [node.id, node]));
+  const rootNode = nodeMap.get(cluster.rootId) ?? null;
   const memberNames = cluster.memberIds
-    .map((id) => graph.nodes.find((node) => node.id === id))
+    .map((id) => nodeMap.get(id))
     .filter((node): node is GraphNode => Boolean(node));
+  const readableCount = memberNames.filter(isTrackableNode).length;
+  const clusterLabel = displayClusterLabel(cluster, nodeMap);
 
   return (
     <>
@@ -710,7 +714,7 @@ function ClusterInspector({
             <span className="badge badge-trust">native_decide</span>
           ) : null}
         </div>
-        <div className="inspector-name">{cluster.label}</div>
+        <div className="inspector-name">{clusterLabel}</div>
         <div className="inspector-subname">{cluster.id}</div>
         {onTraceFrom ? (
           <div className="inspector-header-actions">
@@ -729,7 +733,12 @@ function ClusterInspector({
         <h3 className="inspector-heading">Chapter</h3>
         <dl className="meta-grid">
           <dt>members</dt>
-          <dd>{cluster.memberIds.length} declarations</dd>
+          <dd
+            title={`${cluster.memberIds.length} total incl. externals, plumbing & steps`}
+          >
+            {readableCount} readable · {cluster.memberIds.length} total incl. externals,
+            plumbing &amp; steps
+          </dd>
           <dt>root</dt>
           <dd className="mono">{cluster.rootId}</dd>
           <dt>depth</dt>

@@ -76,6 +76,62 @@ private def sortedMembers (xs : Array String) : Array String :=
     | some last => if last == x then acc else acc.push x
     | none => acc.push x
 
+private def shortNodeName (name : String) : String :=
+  match (name.splitOn ".").reverse with
+  | last :: _ => if last.isEmpty then name else last
+  | [] => name
+
+private def stripBracketIndex (s : String) : String :=
+  match s.splitOn " [" with
+  | first :: _ => first.trimAscii.toString
+  | [] => s
+
+private def isSemanticChapterNode (n : Node) : Bool :=
+  n.role != "step" && !n.isPlumbing && n.role != "plumbing"
+
+private def distinctShortNames (limit : Nat) (nodes : Array Node) : Array String :=
+  let sorted := nodes.qsort fun a b =>
+    if a.prominence != b.prominence then
+      a.prominence > b.prominence
+    else
+      a.id < b.id
+  sorted.foldl (init := #[]) fun acc n =>
+    if acc.size >= limit then
+      acc
+    else
+      let s := shortNodeName n.name
+      if s.isEmpty || acc.contains s then acc else acc.push s
+
+/--
+Deterministically name a synthetic grouped chapter after its top one or two
+highest-prominence non-plumbing lemma short names. Raw `[2/2.6/7]` chunk indices
+are never used as the primary title; the part chain remains only in the
+cluster id for a subtle secondary badge in the viewer.
+-/
+private def chapterNamePool (nodeMap : Std.TreeMap String Node)
+    (members : Array String) : Array Node :=
+  let semantic := members.filterMap fun id =>
+    match nodeMap.get? id with
+    | some n => if isSemanticChapterNode n then some n else none
+    | none => none
+  let localLemmas := semantic.filter fun n =>
+    n.isProjectLocal && (n.role == "theorem" || n.role == "lemma")
+  let anyLemmas := semantic.filter fun n => n.role == "theorem" || n.role == "lemma"
+  if !localLemmas.isEmpty then localLemmas
+  else if !anyLemmas.isEmpty then anyLemmas
+  else semantic
+
+private def syntheticGroupLabel (nodeMap : Std.TreeMap String Node)
+    (members : Array String) (fallback : String) : String :=
+  let names := distinctShortNames 2 (chapterNamePool nodeMap members)
+  if names.size >= 2 then
+    s!"{names[0]!} & {names[1]!}"
+  else if names.size == 1 then
+    if members.size > 1 then s!"{names[0]!} & helpers" else names[0]!
+  else
+    let base := shortNodeName (stripBracketIndex fallback)
+    if base.isEmpty then "Group" else s!"{base} helpers"
+
 /-! ### Deterministic secondary grouping over flat sibling sets -/
 
 private inductive GroupTree where
@@ -181,12 +237,13 @@ private partial def buildChunkTree (items : Array GItem) (baseLabel : String)
     let stop := Nat.min n (start + chunkSize)
     if start < stop then
       let chunk := arraySlice sorted start stop
-      let cpre := commonPrefix (chunk.toList.map (·.path))
-      let name := if cpre.isEmpty then baseLabel else joinPath cpre
       let nextChain :=
         if partChain.isEmpty then s!"{i + 1}/{chunkCount}"
         else s!"{partChain}.{i + 1}/{chunkCount}"
-      let label := s!"{name} [{nextChain}]"
+      -- Keep only the owning chapter as fallback context; emitTrees derives the
+      -- primary title from the chunk's top non-plumbing lemma short names and
+      -- the part chain stays solely in the cluster id for a secondary badge.
+      let label := baseLabel
       let children :=
         if chunk.size <= maxFanout then
           chunk.map (·.tree)
@@ -235,7 +292,7 @@ private partial def emitTrees (g : Graph) (nodeMap : Std.TreeMap String Node)
         | some c => cmap.insert cid { c with parentClusterId := some parentId }
         | none => cmap
       emitTrees g nodeMap parentId rest cmap (childClusters.push cid) directNodes
-    | .group key label children =>
+    | .group key fallbackLabel children =>
       let baseId := s!"{parentId}#group:{key}"
       let groupId := freshGroupId cmap baseId 0
       let sub := emitTrees g nodeMap groupId children.toList cmap #[] #[]
@@ -244,6 +301,21 @@ private partial def emitTrees (g : Graph) (nodeMap : Std.TreeMap String Node)
         | some c => acc ++ c.memberIds
         | none => acc
       let members := sortedMembers (sub.directNodes ++ childMemberIds)
+      let baseLabel := syntheticGroupLabel nodeMap members fallbackLabel
+      let childLabels := sub.childClusters.filterMap fun cid =>
+        match sub.cmap.get? cid with
+        | some c => some c.label
+        | none => none
+      let label :=
+        if childLabels.contains baseLabel then
+          let primary := distinctShortNames 1 (chapterNamePool nodeMap members)
+          match primary[0]? with
+          | some name =>
+            let alt := if members.size > 1 then s!"{name} & helpers" else name
+            if alt != baseLabel && !childLabels.contains alt then alt
+            else s!"{baseLabel} group"
+          | none => s!"{baseLabel} group"
+        else baseLabel
       let rootId :=
         match sub.directNodes[0]? with
         | some id => id
@@ -365,8 +437,15 @@ def build (g : Graph) (di : Dominators.Info) : Array Cluster :=
     match stepParentMap.get? id with
     | some xs => !xs.isEmpty
     | none => false
+  let isPlumbingRoot (id : String) : Bool :=
+    match nodeMap.get? id with
+    | some n => n.isPlumbing || n.role == "plumbing"
+    | none => false
+  -- Never create standalone chapters rooted at folded plumbing/compiler
+  -- auxiliaries; their descendants remain honest members of the nearest
+  -- non-plumbing chapter and are hidden when plumbing is folded.
   let bases := di.reachable.filter fun r =>
-    Dominators.subtreeSize di r >= 2 || hasSteps r
+    !isPlumbingRoot r && (Dominators.subtreeSize di r >= 2 || hasSteps r)
   let roots := bases.qsort (fun a b => a < b)
   let rootSet := roots.foldl (init := ({} : BoolMap)) fun s r => s.insert r true
   let parents : OptionStringMap := roots.foldl (init := ({} : OptionStringMap)) fun m r =>

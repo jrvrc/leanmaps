@@ -1,37 +1,45 @@
 import type { ElkNode } from "elkjs/lib/elk.bundled.js";
 import type { ProjectedGraph } from "../graph/projection";
 
-export const TARGET_NODE_SIZE = { width: 288, height: 128 } as const;
-export const DECLARATION_NODE_SIZE = { width: 256, height: 112 } as const;
-export const CLUSTER_SUMMARY_SIZE = { width: 260, height: 132 } as const;
-export const FILE_NODE_SIZE = { width: 264, height: 116 } as const;
-export const STEP_NODE_SIZE = { width: 226, height: 92 } as const;
-export const CLUSTER_HEADER_HEIGHT = 58;
+export const TARGET_NODE_SIZE = { width: 276, height: 80 } as const;
+export const DECLARATION_NODE_SIZE = { width: 236, height: 76 } as const;
+export const CLUSTER_SUMMARY_SIZE = { width: 244, height: 80 } as const;
+export const FILE_NODE_SIZE = { width: 236, height: 80 } as const;
+export const STEP_NODE_SIZE = { width: 216, height: 74 } as const;
+export const CLUSTER_HEADER_HEIGHT = 38;
 
 const ROOT_ID = "__proofzoom_root__";
 
 const ROOT_LAYOUT_OPTIONS: Record<string, string> = {
   "elk.algorithm": "layered",
   "elk.direction": "RIGHT",
-  "elk.hierarchyHandling": "SEPARATE_CHILDREN",
+  // INCLUDE_CHILDREN keeps cross-hierarchy edges in the layered constraint
+  // system, so RIGHT layouts stay genuinely left-to-right instead of stacking
+  // container siblings vertically into right-to-left U-turns.
+  "elk.hierarchyHandling": "INCLUDE_CHILDREN",
   "elk.edgeRouting": "ORTHOGONAL",
   "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
   "elk.layered.crossingMinimization.strategy": "LAYER_SWEEP",
   "elk.layered.cycleBreaking.strategy": "GREEDY",
-  "elk.layered.spacing.nodeNodeBetweenLayers": "72",
-  "elk.spacing.nodeNode": "40",
-  "elk.spacing.edgeNode": "28",
-  "elk.spacing.edgeEdge": "16",
-  "elk.padding": "[top=24,left=24,bottom=24,right=24]",
+  "elk.layered.spacing.nodeNodeBetweenLayers": "58",
+  "elk.spacing.nodeNode": "28",
+  "elk.spacing.edgeNode": "20",
+  "elk.spacing.edgeEdge": "10",
+  "elk.padding": "[top=20,left=20,bottom=20,right=20]",
   "elk.separateConnectedComponents": "false",
-  "elk.spacing.componentComponent": "60",
+  "elk.spacing.componentComponent": "44",
   "elk.randomSeed": "1",
 };
 
-function containerLayoutOptions(paddingTop: number): Record<string, string> {
+function containerLayoutOptions(
+  paddingTop: number,
+  passThrough: boolean,
+): Record<string, string> {
+  const side = passThrough ? 10 : 14;
+  const bottom = passThrough ? 10 : 14;
   return {
     ...ROOT_LAYOUT_OPTIONS,
-    "elk.padding": `[top=${paddingTop},left=20,bottom=20,right=20]`,
+    "elk.padding": `[top=${paddingTop},left=${side},bottom=${bottom},right=${side}]`,
   };
 }
 
@@ -87,10 +95,13 @@ export function buildElkLayoutPayload(projected: ProjectedGraph): ElkLayoutPaylo
 
   for (const container of sortById(projected.containers)) {
     kindById.set(container.id, container.kind);
+    const passThrough =
+      container.kind === "cluster-container" && container.passThrough;
     containerNodes.set(container.id, {
       id: container.id,
       layoutOptions: containerLayoutOptions(
-        CLUSTER_HEADER_HEIGHT + (container.depth === 0 ? 8 : 4),
+        passThrough ? 28 : CLUSTER_HEADER_HEIGHT + (container.depth === 0 ? 4 : 2),
+        passThrough,
       ),
       children: [],
     });

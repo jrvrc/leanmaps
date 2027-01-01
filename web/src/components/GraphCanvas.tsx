@@ -239,7 +239,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   );
 
   const fit = useCallback(() => {
-    void flow.fitView({ padding: 0.14, duration: 300 });
+    // `%` padding is a fraction of the viewport in React Flow v13 (a raw
+    // number is interpreted as pixels).
+    void flow.fitView({ padding: "10%", duration: 260 });
   }, [flow]);
 
   const focusNode = useCallback(
@@ -267,7 +269,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     const tryFit = () => {
       if (cancelled) return;
       attempts += 1;
-      void flow.fitView({ padding: 0.14, duration: 0 }).then((fitted) => {
+      void flow.fitView({ padding: "10%", duration: 0 }).then((fitted) => {
         if (cancelled) return;
         if (fitted) {
           lastFitResetKeyRef.current = resetKey;
@@ -592,7 +594,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         nodesDraggable={false}
         nodesConnectable={false}
         elementsSelectable
-        onlyRenderVisibleElements
+        onlyRenderVisibleElements={flowNodes.length > 250}
         fitView={false}
         minZoom={0.08}
         maxZoom={2.4}
